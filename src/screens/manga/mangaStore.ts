@@ -185,8 +185,10 @@ export function createMangaDetailStore() {
     setChaptersRead(ids, read, storage) {
       const next = new Set(get().readChapterIds);
       for (const id of ids) {
-        if (next.has(id) === read) continue;
-        storage?.setBoolean('chapter.read.' + id, read);
+        const key = 'chapter.read.' + id;
+        if (storage && Boolean(storage.getBoolean(key)) !== read) {
+          storage.setBoolean(key, read);
+        }
         if (read) next.add(id);
         else next.delete(id);
       }

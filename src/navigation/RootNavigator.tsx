@@ -1,7 +1,10 @@
 import { AboutScreen } from '../screens/settings/AboutScreen';
 import { TrackingSettingsScreen } from '../screens/settings/TrackingSettingsScreen';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  I18nManager,
   Pressable,
   StyleSheet,
   Text,
@@ -88,26 +91,148 @@ function renderSideRail(props: BottomTabBarProps) {
   return <SideRailTabBar {...props} />;
 }
 
-function iconFor(name: keyof MainTabParamList) {
-  return function renderIcon({ focused }: { focused: boolean }) {
-    return <TabIcon name={name} focused={focused} />;
-  };
+const barHeight = 64;
+
+function BottomSlideTabBar({
+  state,
+  navigation,
+  descriptors,
+  insets,
+}: BottomTabBarProps) {
+  const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
+  const position = useRef(new Animated.Value(state.index)).current;
+  const [reduceMotion, setReduceMotion] = useState(true);
+  useEffect(() => {
+    let pending = true;
+    const update = (enabled: boolean) => {
+      pending = false;
+      setReduceMotion(enabled);
+    };
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      update,
+    );
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(enabled => {
+        if (pending) update(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      pending = false;
+      subscription.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (reduceMotion) {
+      position.setValue(state.index);
+      return;
+    }
+    const animation = Animated.timing(position, {
+      toValue: state.index,
+      duration: 220,
+      isInteraction: false,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [position, reduceMotion, state.index]);
+
+  const slot = width / state.routes.length;
+  return (
+    <View
+      style={[
+        styles.bottomBar,
+        {
+          bottom: insets.bottom + 8,
+          left: insets.left + 16,
+          right: insets.right + 16,
+          backgroundColor: colors.surface,
+          borderColor: colors.outline,
+        },
+      ]}
+    >
+      <View
+        style={styles.tabRow}
+        onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      >
+        {slot > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.indicatorSlot,
+              {
+                width: slot,
+                transform: [
+                  {
+                    translateX: Animated.multiply(
+                      position,
+                      I18nManager.isRTL ? -slot : slot,
+                    ),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.indicator,
+                { backgroundColor: colors.onSurfaceVariant },
+              ]}
+            />
+          </Animated.View>
+        ) : null}
+        {state.routes.map((route, index) => {
+          const selected = state.index === index;
+          const { options } = descriptors[route.key];
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={options.tabBarAccessibilityLabel}
+              testID={options.tabBarButtonTestID}
+              style={styles.tab}
+              onPress={() => {
+                const event = navigation.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!selected && !event.defaultPrevented)
+                  navigation.navigate(route.name, route.params);
+              }}
+              onLongPress={() =>
+                navigation.emit({ type: 'tabLongPress', target: route.key })
+              }
+            >
+              <TabIcon
+                name={route.name as keyof MainTabParamList}
+                focused={false}
+              />
+              <Text style={[styles.label, { color: colors.onSurfaceVariant }]}>
+                {options.title}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
 }
-const tabIcons = {
-  Library: iconFor('Library'),
-  Feed: iconFor('Feed'),
-  Browse: iconFor('Browse'),
-};
+
+function renderBottomSlide(props: BottomTabBarProps) {
+  return <BottomSlideTabBar {...props} />;
+}
 
 function MainTabs() {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_BREAKPOINT_WIDTH;
 
   const barBottom = bottom + 8;
-  const barHeight = 64;
 
   return (
     <Tab.Navigator
@@ -115,42 +240,16 @@ function MainTabs() {
         title: t(labels[route.name]),
         headerShown: false,
         headerShadowVisible: false,
-        tabBarIcon: tabIcons[route.name],
-        tabBarLabelStyle: styles.label,
-        tabBarIconStyle: styles.icon,
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.onSurface,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.onSurfaceVariant,
         sceneStyle: isTablet
           ? { paddingLeft: 80 }
           : {
               paddingBottom: barHeight + barBottom + 6,
               backgroundColor: colors.surface,
             },
-        tabBarStyle: isTablet
-          ? { display: 'none' }
-          : {
-              backgroundColor: colors.surface,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              position: 'absolute',
-              left: left + 16,
-              right: right + 16,
-              bottom: barBottom,
-              height: barHeight,
-              borderRadius: barHeight / 2,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.outline,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: 0.18,
-              shadowRadius: 6,
-              elevation: 5,
-              paddingTop: 6,
-              paddingBottom: 6,
-            },
       })}
-      tabBar={isTablet ? renderSideRail : undefined}
+      tabBar={isTablet ? renderSideRail : renderBottomSlide}
     >
       <Tab.Screen name="Library" component={LibraryScreen} />
       <Tab.Screen name="Feed" component={FeedScreen} />
@@ -211,7 +310,27 @@ export function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
-  icon: { width: 64, height: 34 },
+  bottomBar: {
+    position: 'absolute',
+    height: barHeight,
+    borderRadius: barHeight / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+  },
+  tabRow: { flex: 1, flexDirection: 'row' },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 4,
+  },
+  indicatorSlot: {
+    position: 'absolute',
+    start: 0,
+    bottom: 6,
+    alignItems: 'center',
+  },
+  indicator: { width: 24, height: 2, borderRadius: 1 },
   label: { fontSize: 12, fontWeight: '500' },
   rail: {
     position: 'absolute',
