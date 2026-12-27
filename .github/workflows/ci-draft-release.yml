@@ -127,11 +127,26 @@ jobs:
 
       - name: Get previous release
         id: last_release
-        uses: pozetroninc/github-action-get-latest-release@master
-        with:
-          repository: ${{ github.repository }}
-          excludes: 'prerelease,draft'
-          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+
+          PREVIOUS_TAG=$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts \
+            --exclude-pre-releases \
+            --limit 1 \
+            --json tagName \
+            --jq '.[0].tagName // empty')
+
+          if [ -z "$PREVIOUS_TAG" ]; then
+            echo "No previous published release found. This is the first release."
+            echo "release=" >> "$GITHUB_OUTPUT"
+          else
+            echo "Previous release: $PREVIOUS_TAG"
+            echo "release=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Generate Custom Changelog
         id: custom_changelog
