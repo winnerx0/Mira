@@ -1,6 +1,5 @@
 import { formatDisplayDate } from '../../i18n/displayDate';
 import { ActionSheet } from '../../components/ActionSheet';
-import { RemoveLibrarySheet } from '../../components/RemoveLibrarySheet';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -80,7 +79,6 @@ function MangaDetail({ route, navigation }: Props) {
   const { width } = useWindowDimensions();
   const { top, bottom, left, right } = useSafeAreaInsets();
   const wide = width - left - right >= 840;
-  const [removing, setRemoving] = useState(false);
   const [tracking, setTracking] = useState(false);
   const [ascending, setAscending] = useState(false);
   const [filter, setFilter] = useState<ChapterFilter>('all');
@@ -325,9 +323,7 @@ function MangaDetail({ route, navigation }: Props) {
       onRead={() => {
         if (quick) open(quick.chapter);
       }}
-      onFavorite={() =>
-        isFavorite ? setRemoving(true) : toggleFavorite(mangaRepository)
-      }
+      onFavorite={() => toggleFavorite(mangaRepository)}
       onTrack={() => setTracking(true)}
       merged={mergeSources.length > 0}
       onMerge={() => setMergeOpen(true)}
@@ -534,17 +530,6 @@ function MangaDetail({ route, navigation }: Props) {
               </Pressable>
             </ScrollView>
           </ActionSheet>
-        ) : null}
-        {removing && active ? (
-          <RemoveLibrarySheet
-            title={active.title}
-            coverUrl={cover || active.coverUrl}
-            onClose={() => setRemoving(false)}
-            onRemove={() => {
-              setRemoving(false);
-              toggleFavorite(mangaRepository);
-            }}
-          />
         ) : null}
         {tracking && active ? (
           <TrackingSheet
