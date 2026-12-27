@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text } from 'react-native';
+import {
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useServices } from '../../app/ServiceContext';
 import { ActionSheet } from '../../components/ActionSheet';
@@ -71,6 +78,17 @@ export function CoverGallery({
       >
         {t('artwork')}
       </Text>
+      <View style={styles.current}>
+        <Image
+          source={{ uri: selected || original, cache: 'force-cache' }}
+          style={styles.currentCover}
+          resizeMode="contain"
+          accessible={false}
+        />
+        <Text style={[styles.currentLabel, { color: colors.onSurface }]}>
+          {t('current_cover')}
+        </Text>
+      </View>
       <FlatList
         data={covers}
         numColumns={3}
@@ -121,7 +139,10 @@ export function CoverGallery({
 }
 const styles = StyleSheet.create({
   title: { fontSize: 22 },
-  list: { maxHeight: 520 },
+  current: { flexDirection: 'row', alignItems: 'center', gap: Size.medium },
+  currentCover: { width: 56, height: 84, borderRadius: Size.extraSmall },
+  currentLabel: { flex: 1, fontWeight: '600' },
+  list: { maxHeight: 520, flexShrink: 1 },
   card: {
     width: '31%',
     margin: '1%',
