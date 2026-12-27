@@ -36,7 +36,16 @@ describe('MangaDex DTO mappers', () => {
         originalLanguage: 'ja',
         status: 'ongoing',
         contentRating: 'safe',
-        tags: [],
+        tags: [
+          {
+            id: 'a',
+            attributes: { group: 'genre', name: { en: 'Adventure' } },
+          },
+          { id: 'b' },
+        ],
+        altTitles: [{ ja: '別名' }, { en: 'Sample Title' }, { ja: '別名' }],
+        year: 2021,
+        lastChapter: '45',
       },
       relationships: [
         { id: 'a-1', type: 'author', attributes: { name: 'Author One' } },
@@ -46,6 +55,10 @@ describe('MangaDex DTO mappers', () => {
     });
 
     expect(summary.title).toBe('Sample Title');
+    expect(summary.genres).toEqual(['Adventure']);
+    expect(summary.alternateTitles).toEqual(['別名']);
+    expect(summary.year).toBe(2021);
+    expect(summary.lastChapter).toBe('45');
     expect(summary.authors).toEqual(['Author One']);
     expect(summary.artists).toEqual(['Artist One']);
     expect(summary.url).toBe('/title/m-1');

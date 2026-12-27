@@ -29,6 +29,7 @@ export interface MangaRecord {
   readonly followStatus: FollowStatusValue;
   readonly userCover: string | null;
   readonly userTitle: string | null;
+  readonly categoryIds?: readonly number[];
   readonly dynamicCover: string | null;
 }
 
@@ -72,6 +73,7 @@ interface RawMangaRow {
   follow_status: number;
   user_cover: string | null;
   user_title: string | null;
+  category_ids?: string | null;
   dynamic_cover: string | null;
 }
 
@@ -98,6 +100,7 @@ function mapMangaRow(row: RawMangaRow): MangaRecord {
     followStatus: followStatusFromInt(row.follow_status),
     userCover: row.user_cover,
     userTitle: row.user_title,
+    categoryIds: row.category_ids?.split(',').map(Number) ?? [],
     dynamicCover: row.dynamic_cover,
   };
 }
@@ -150,7 +153,9 @@ export function createMangaRepository(db: SqlExecutor): MangaRepository {
     async getFavorites() {
       try {
         const res = await db.execute<RawMangaRow>(
-          'SELECT * FROM manga WHERE favorite = 1 ORDER BY title ASC',
+          `SELECT manga.*, (SELECT group_concat(category_id) FROM manga_categories
+           WHERE manga_id = manga.id) AS category_ids
+           FROM manga WHERE favorite = 1 ORDER BY title ASC`,
         );
         return ok(res.rows.map(mapMangaRow));
       } catch (cause) {

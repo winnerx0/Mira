@@ -1,6 +1,10 @@
 export type LocalizedMap = Record<string, string | null | undefined>;
 
 export interface TagDto {
+  readonly attributes?: {
+    readonly name?: LocalizedMap;
+    readonly group?: string;
+  } | null;
   readonly id: string;
 }
 
