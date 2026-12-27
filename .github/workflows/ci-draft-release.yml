@@ -154,43 +154,38 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PREVIOUS_RELEASE: ${{ steps.last_release.outputs.release }}
+          SHA_TABLE: ${{ steps.prep_artifacts.outputs.sha_table }}
         run: |
           set -e
-
-          chmod +x ./.github/scripts/generate_changelog.sh
 
           current_sha=$(git rev-parse HEAD)
           echo "CURRENT_SHA=$current_sha" >> "$GITHUB_ENV"
 
           if [ -z "$PREVIOUS_RELEASE" ]; then
-            echo "No previous release found. Generating initial changelog."
-            CHANGELOG_CONTENT=$(git log --pretty=format:"- %s (%h)")
+            echo "Generating initial changelog."
+            git log -100 --pretty=format:"- %s (%h)" > release-notes.md
           else
+            chmod +x ./.github/scripts/generate_changelog.sh
             prev_release_sha=$(git rev-list -n 1 "refs/tags/$PREVIOUS_RELEASE")
 
             echo "Previous release SHA: $prev_release_sha"
             echo "Current SHA: $current_sha"
 
-            CHANGELOG_CONTENT=$(./.github/scripts/generate_changelog.sh \
-              "$prev_release_sha" "$current_sha")
+            ./.github/scripts/generate_changelog.sh \
+              "$prev_release_sha" "$current_sha" > release-notes.md
           fi
 
-          delimiter="CHANGELOG_$(uuidgen)"
-          {
-            echo "changelog_body<<$delimiter"
-            echo "$CHANGELOG_CONTENT"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
+          printf '\n\n%s\n' "$SHA_TABLE" >> release-notes.md
+
+          echo "Release notes size:"
+          wc -c release-notes.md
 
       - name: Update GitHub Draft Release
         uses: ncipollo/release-action@v1
         with:
           tag: latest
           generateReleaseNotes: false
-          body: |
-            ${{ steps.custom_changelog.outputs.changelog_body }}
-
-            ${{ steps.prep_artifacts.outputs.sha_table }}
+          bodyFile: release-notes.md
           draft: true
           allowUpdates: true
           replacesArtifacts: true
