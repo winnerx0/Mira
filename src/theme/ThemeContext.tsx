@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import type { KeyValueStore } from '../data/preferences/store';
+import { PreferenceKeys } from '../data/preferences/keys';
 import { useColorScheme } from 'react-native';
 
 import {
@@ -49,16 +51,29 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export interface ThemeProviderProps {
+  readonly storage?: KeyValueStore;
   readonly initialMode?: ThemeMode;
   readonly children: React.ReactNode;
 }
 
 export function ThemeProvider({
+  storage,
   initialMode = 'system',
   children,
 }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
-  const [mode, setMode] = useState<ThemeMode>(initialMode);
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    const saved = storage?.getString(PreferenceKeys.theme);
+    return saved === 'light' ||
+      saved === 'dark' ||
+      saved === 'amoled' ||
+      saved === 'system'
+      ? saved
+      : initialMode;
+  });
+  React.useEffect(() => {
+    storage?.setString(PreferenceKeys.theme, mode);
+  }, [mode, storage]);
 
   const value = useMemo<ThemeContextValue>(() => {
     const resolved = resolveColorScheme(mode, systemScheme);

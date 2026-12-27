@@ -4,6 +4,7 @@ import {
   createMemoryCategoryRepository,
   createMemoryMangaRepository,
 } from '../src/core/di';
+import { createMemoryKeyValueStore } from '../src/data/preferences/store';
 import { createAppError } from '../src/core/result';
 import type { MangaDexClient } from '../src/data/network/mangadex/mangaDexClient';
 import { createBrowseStore } from '../src/screens/browse/browseStore';
@@ -122,17 +123,37 @@ describe('Phase 2 Zustand controller stores', () => {
 
   test('mangaDetailStore loads manga + chapters and toggles read/favorite', async () => {
     const store = createMangaDetailStore();
-    await store.getState().loadManga(makeFakeClient(), 'm-1');
+    const repository = createMemoryMangaRepository();
+    await store.getState().loadManga(makeFakeClient(), 'm-1', repository);
 
     expect(store.getState().manga?.title).toBe('Sample');
     expect(store.getState().chapters).toHaveLength(1);
 
-    store.getState().toggleFavorite();
+    await Promise.all([
+      store.getState().toggleFavorite(repository),
+      store.getState().toggleFavorite(repository),
+    ]);
+    expect((await repository.getFavorites())._unsafeUnwrap()).toHaveLength(1);
+    const reopened = createMangaDetailStore();
+    await reopened.getState().loadManga(makeFakeClient(), 'm-1', repository);
+    expect(reopened.getState().isFavorite).toBe(true);
+    await reopened.getState().toggleFavorite(repository);
+    expect((await repository.getFavorites())._unsafeUnwrap()).toEqual([]);
+    await reopened.getState().toggleFavorite(repository);
+    expect((await repository.getFavorites())._unsafeUnwrap()[0].id).toBe(1);
     expect(store.getState().isFavorite).toBe(true);
 
-    store.getState().toggleChapterRead('ch-1');
-    expect(store.getState().readChapterIds).toEqual(['ch-1']);
-    store.getState().toggleChapterRead('ch-1');
+    const storage = createMemoryKeyValueStore();
+    store.getState().toggleChapterRead('ch-1', storage);
+    await reopened
+      .getState()
+      .loadManga(makeFakeClient(), 'm-1', repository, undefined, storage);
+    expect(reopened.getState().readChapterIds).toEqual(['ch-1']);
+    store.getState().toggleChapterRead('ch-1', storage);
+    await reopened
+      .getState()
+      .loadManga(makeFakeClient(), 'm-1', repository, undefined, storage);
+    expect(reopened.getState().readChapterIds).toEqual([]);
     expect(store.getState().readChapterIds).toEqual([]);
   });
 
@@ -178,6 +199,15 @@ describe('Phase 2 Zustand controller stores', () => {
     await store.getState().loadLibrary(mangaRepo, categoryRepo);
     expect(store.getState().items).toHaveLength(2);
 
+    const categorized = store
+      .getState()
+      .items.map((item, index) => ({ ...item, categoryIds: [index, 42] }));
+    expect(filterAndSortLibrary(categorized, '', 'title', 0)).toEqual([
+      categorized[0],
+    ]);
+    expect(filterAndSortLibrary(categorized, '', 'title', 42)).toHaveLength(
+      categorized.length,
+    );
     const byTitle = filterAndSortLibrary(store.getState().items, '', 'title');
     expect(byTitle.map(i => i.title)).toEqual(['Alpha', 'Beta']);
 

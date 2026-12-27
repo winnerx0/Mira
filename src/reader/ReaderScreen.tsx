@@ -15,6 +15,9 @@ import {
   type RouteProp,
 } from '@react-navigation/native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMangaDetailStore } from '../screens/manga/mangaStore';
+import { useRecents } from '../screens/feed/recents';
 import { useServices } from '../app/ServiceContext';
 import { EmptyState, ErrorBanner, LoadingView } from '../components/StateViews';
 import type { RootStackParamList } from '../navigation/types';
@@ -22,19 +25,20 @@ import { useTheme } from '../theme/ThemeContext';
 import { Size } from '../theme/tokens';
 import { getDimmingOverlayOpacity } from './colorFilter';
 import { useReaderStore } from './readerStore';
-import type { ReaderMode, ReaderUiItem } from './types';
-
-const MODE_OPTIONS: readonly ReaderMode[] = [
-  'ltr',
-  'rtl',
-  'vertical',
-  'webtoon',
-];
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import { useTranslation } from 'react-i18next';
+import { ReaderModes } from './ReaderModes';
+import type { ReaderUiItem } from './types';
 
 export function ReaderScreen() {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
-  const { atHomeClient } = useServices();
+  const { t } = useTranslation();
+  const scroll = React.useRef<FlatList<ReaderUiItem>>(null);
+  const [trackWidth, setTrackWidth] = React.useState(0);
+  const { atHomeClient, keyValueStore } = useServices();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
   const { chapterId, title } = route.params;
@@ -49,7 +53,7 @@ export function ReaderScreen() {
   const setCurrentIndex = useReaderStore(state => state.setCurrentIndex);
   const nextPage = useReaderStore(state => state.nextPage);
   const prevPage = useReaderStore(state => state.prevPage);
-  const updateSettings = useReaderStore(state => state.updateSettings);
+  const toggleOverlay = useReaderStore(s => s.toggleOverlay);
   const handleTap = useReaderStore(state => state.handleTap);
   const reset = useReaderStore(state => state.reset);
 
@@ -71,6 +75,32 @@ export function ReaderScreen() {
 
   const pageCount = items.filter(i => i.type === 'page').length;
   const activeItem = items[currentIndex];
+  const finished =
+    activeItem?.type === 'transition' &&
+    activeItem.fromChapterId === chapterId &&
+    activeItem.toChapterId === null;
+  useEffect(() => {
+    if (!finished) return;
+    const detail = useMangaDetailStore.getState();
+    if (!detail.readChapterIds.includes(chapterId))
+      detail.toggleChapterRead(chapterId, keyValueStore);
+  }, [chapterId, finished, keyValueStore]);
+  const { bottom, top } = useSafeAreaInsets();
+  const webtoon = settings.mode === 'webtoon';
+  const pageHeight = height * 0.85;
+  const jump = (index: number) => {
+    const target = Math.max(0, Math.min(index, pageCount - 1));
+    if (webtoon)
+      scroll.current?.scrollToOffset({
+        offset: target * pageHeight,
+        animated: false,
+      });
+    setCurrentIndex(target);
+  };
+  const loaded = items[0]?.type === 'page' && items[0].chapterId === chapterId;
+  useEffect(() => {
+    if (loaded) useRecents.getState().open(chapterId);
+  }, [loaded, chapterId]);
   const dimmingOpacity = getDimmingOverlayOpacity(settings.brightnessOffset);
 
   const renderWebtoonItem = ({ item }: { readonly item: ReaderUiItem }) => {
@@ -82,11 +112,13 @@ export function ReaderScreen() {
       );
     }
     return (
-      <Image
-        source={{ uri: item.page.imageUrl }}
-        resizeMode="contain"
-        style={{ width, height: height * 0.85 }}
-      />
+      <Pressable accessibilityRole="button" onPress={toggleOverlay}>
+        <Image
+          source={{ uri: item.page.imageUrl }}
+          resizeMode="contain"
+          style={{ width, height: pageHeight }}
+        />
+      </Pressable>
     );
   };
 
@@ -103,8 +135,15 @@ export function ReaderScreen() {
         </View>
       ) : items.length === 0 ? (
         <EmptyState title="No pages available" />
-      ) : settings.mode === 'webtoon' ? (
+      ) : webtoon ? (
         <FlatList
+          ref={scroll}
+          initialScrollIndex={currentIndex}
+          getItemLayout={(_, index) => ({
+            length: pageHeight,
+            offset: pageHeight * index,
+            index,
+          })}
           data={items}
           keyExtractor={item => item.key}
           renderItem={renderWebtoonItem}
@@ -144,17 +183,33 @@ export function ReaderScreen() {
         />
       ) : null}
 
+      {keyValueStore.getBoolean('reader.numbers') !== false &&
+      !showOverlay &&
+      activeItem?.type === 'page' ? (
+        <View
+          pointerEvents="none"
+          style={[styles.pageBadge, { bottom: bottom + Size.small }]}
+        >
+          <Text style={styles.counterText}>
+            {activeItem.page.index + 1}/{pageCount}
+          </Text>
+        </View>
+      ) : null}
       {showOverlay ? (
         <>
-          <View style={[styles.topBar, { backgroundColor: colors.surface }]}>
+          <View
+            style={[
+              styles.topBar,
+              { paddingTop: top + Size.small, backgroundColor: colors.surface },
+            ]}
+          >
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('back')}
               onPress={() => navigation.goBack()}
               style={styles.barButton}
             >
-              <Text style={[styles.barButtonText, { color: colors.primary }]}>
-                Back
-              </Text>
+              <ArrowLeft color={colors.primary} />
             </Pressable>
             <Text
               numberOfLines={1}
@@ -164,63 +219,90 @@ export function ReaderScreen() {
             </Text>
           </View>
 
-          <View style={[styles.bottomBar, { backgroundColor: colors.surface }]}>
+          <View
+            style={[
+              styles.bottomBar,
+              {
+                paddingBottom: bottom + Size.small,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
             <View style={styles.controlsRow}>
               <Pressable
                 accessibilityRole="button"
-                onPress={prevPage}
-                style={[styles.chip, { borderColor: colors.outline }]}
+                accessibilityLabel={t('previous')}
+                hitSlop={10}
+                onPress={webtoon ? () => jump(currentIndex - 1) : prevPage}
               >
-                <Text style={[styles.chipText, { color: colors.onSurface }]}>
-                  Prev
-                </Text>
+                <ChevronLeft color={colors.primary} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="adjustable"
+                accessibilityLabel={t('page_number')}
+                accessibilityValue={{
+                  min: 1,
+                  max: Math.max(1, pageCount),
+                  now: Math.min(currentIndex + 1, Math.max(1, pageCount)),
+                }}
+                accessibilityActions={[
+                  { name: 'increment' },
+                  { name: 'decrement' },
+                ]}
+                onAccessibilityAction={e =>
+                  jump(
+                    currentIndex +
+                      (e.nativeEvent.actionName === 'increment' ? 1 : -1),
+                  )
+                }
+                onLayout={e => setTrackWidth(e.nativeEvent.layout.width)}
+                onPress={e => {
+                  if (trackWidth)
+                    jump(
+                      Math.floor(
+                        (pageCount * e.nativeEvent.locationX) / trackWidth,
+                      ),
+                    );
+                }}
+                style={styles.track}
+              >
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.line,
+                    { backgroundColor: colors.surfaceVariant },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.line,
+                      {
+                        backgroundColor: colors.primary,
+                        width: `${
+                          100 *
+                          Math.min(
+                            1,
+                            (currentIndex + 1) / Math.max(pageCount, 1),
+                          )
+                        }%`,
+                      },
+                    ]}
+                  />
+                </View>
               </Pressable>
               <Text style={[styles.counter, { color: colors.onSurface }]}>
-                {pageCount > 0
-                  ? `${Math.min(currentIndex + 1, pageCount)} / ${pageCount}`
-                  : '0 / 0'}
+                {Math.min(currentIndex + 1, pageCount)} / {pageCount}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={nextPage}
-                style={[styles.chip, { borderColor: colors.outline }]}
+                accessibilityLabel={t('next')}
+                hitSlop={10}
+                onPress={webtoon ? () => jump(currentIndex + 1) : nextPage}
               >
-                <Text style={[styles.chipText, { color: colors.onSurface }]}>
-                  Next
-                </Text>
+                <ChevronRight color={colors.primary} />
               </Pressable>
             </View>
-
-            <View style={styles.controlsRow}>
-              {MODE_OPTIONS.map(mode => {
-                const active = settings.mode === mode;
-                return (
-                  <Pressable
-                    key={mode}
-                    accessibilityRole="button"
-                    onPress={() => updateSettings({ mode })}
-                    style={[
-                      styles.chip,
-                      {
-                        borderColor: colors.outline,
-                        backgroundColor: active
-                          ? colors.primary
-                          : colors.surface,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        { color: active ? colors.onPrimary : colors.onSurface },
-                      ]}
-                    >
-                      {mode.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ReaderModes />
           </View>
         </>
       ) : null}
@@ -236,6 +318,19 @@ const styles = StyleSheet.create({
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
+  },
+  pageBadge: {
+    position: 'absolute',
+    alignSelf: 'center',
+    backgroundColor: '#000000A8',
+    borderRadius: Size.medium,
+    paddingHorizontal: Size.small,
+    paddingVertical: Size.tiny,
+  },
+  counterText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   pagerCanvas: {
     flex: 1,
@@ -281,6 +376,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   bottomBar: {
+    borderTopLeftRadius: Size.large,
+    borderTopRightRadius: Size.large,
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -300,14 +397,6 @@ const styles = StyleSheet.create({
     minWidth: 64,
     textAlign: 'center',
   },
-  chip: {
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
-    paddingVertical: Size.extraSmall + 2,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  track: { flex: 1, height: 44, justifyContent: 'center' },
+  line: { height: 6, borderRadius: 4 },
 });

@@ -32,15 +32,14 @@ export function filterAndSortLibrary(
   items: readonly MangaRecord[],
   searchQuery: string,
   sortMode: LibrarySortMode,
+  categoryId: number | null = null,
 ): readonly MangaRecord[] {
   const normalized = searchQuery.trim().toLowerCase();
-  const filtered = normalized
-    ? items.filter(item => {
-        const display = (item.userTitle || item.title).toLowerCase();
-        return display.includes(normalized);
-      })
-    : [...items];
-
+  const filtered = items.filter(item => {
+    if (categoryId !== null && !item.categoryIds?.includes(categoryId))
+      return false;
+    return (item.userTitle || item.title).toLowerCase().includes(normalized);
+  });
   return filtered.sort((a, b) => {
     if (sortMode === 'recent') {
       return (b.dateAdded ?? 0) - (a.dateAdded ?? 0);
@@ -50,7 +49,7 @@ export function filterAndSortLibrary(
 }
 
 export function createLibraryStore() {
-  return create<LibraryState>(set => ({
+  return create<LibraryState>((set, get) => ({
     items: [],
     categories: [],
     selectedCategoryId: null,
@@ -80,6 +79,11 @@ export function createLibraryStore() {
         error: null,
         items: favoritesRes.value,
         categories: categoriesRes.isOk() ? categoriesRes.value : [],
+        selectedCategoryId:
+          categoriesRes.isOk() &&
+          categoriesRes.value.some(c => c.id === get().selectedCategoryId)
+            ? get().selectedCategoryId
+            : null,
       });
     },
   }));

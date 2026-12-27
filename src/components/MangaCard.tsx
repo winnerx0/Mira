@@ -8,10 +8,17 @@ export interface MangaCardProps {
   readonly title: string;
   readonly coverUrl?: string | null;
   readonly badge?: string;
+  readonly onLongPress?: () => void;
   readonly onPress: () => void;
 }
 
-export function MangaCard({ title, coverUrl, badge, onPress }: MangaCardProps) {
+export function MangaCard({
+  title,
+  coverUrl,
+  badge,
+  onPress,
+  onLongPress,
+}: MangaCardProps) {
   const { colors } = useTheme();
 
   return (
@@ -19,10 +26,8 @@ export function MangaCard({ title, coverUrl, badge, onPress }: MangaCardProps) {
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { opacity: pressed ? 0.8 : 1, backgroundColor: colors.surfaceVariant },
-      ]}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.card, { opacity: pressed ? 0.8 : 1 }]}
     >
       <View style={styles.imageWrapper}>
         {coverUrl ? (
@@ -65,6 +70,8 @@ const styles = StyleSheet.create({
     margin: Size.extraSmall,
   },
   imageWrapper: {
+    borderRadius: Size.small,
+    overflow: 'hidden',
     aspectRatio: 2 / 3,
     width: '100%',
     position: 'relative',
@@ -91,7 +98,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 12,
-    fontWeight: '600',
-    padding: Size.small,
+    fontWeight: '500',
+    paddingVertical: Size.extraSmall,
   },
 });

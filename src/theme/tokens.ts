@@ -24,23 +24,23 @@ export interface ColorScheme {
 }
 
 export const LightColorScheme: ColorScheme = {
-  primary: '#C0003A',
+  primary: '#785322',
   onPrimary: '#FFFFFF',
-  surface: '#FFFBFF',
-  surfaceVariant: '#F4DDE0',
-  onSurface: '#201A1B',
-  onSurfaceVariant: '#524346',
-  outline: '#857376',
+  surface: '#F9EFE6',
+  surfaceVariant: '#EDE0D2',
+  onSurface: '#261C14',
+  onSurfaceVariant: '#594A3B',
+  outline: '#897868',
 };
 
 export const DarkColorScheme: ColorScheme = {
-  primary: '#FFB2BF',
-  onPrimary: '#67001B',
-  surface: '#141213',
-  surfaceVariant: '#524346',
-  onSurface: '#ECE0E1',
-  onSurfaceVariant: '#D7C1C4',
-  outline: '#9F8C8F',
+  primary: '#F2BE77',
+  onPrimary: '#432B09',
+  surface: '#18120E',
+  surfaceVariant: '#423326',
+  onSurface: '#F7E9DB',
+  onSurfaceVariant: '#D9C5AF',
+  outline: '#A99078',
 };
 
 export const AmoledColorScheme: ColorScheme = {

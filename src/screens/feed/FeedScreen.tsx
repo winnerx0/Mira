@@ -1,94 +1,147 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-
+import { useTranslation } from 'react-i18next';
+import { CollectionHeader } from '../../components/CollectionHeader';
 import { EmptyState } from '../../components/StateViews';
 import type { RootStackParamList } from '../../navigation/types';
 import { useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
+import { selectRecents, useRecents } from './recents';
 
-type FeedTab = 'summary' | 'updates' | 'history';
-
+const tabs = ['grouped', 'all', 'history', 'updates'] as const;
 export function FeedScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [tab, setTab] = useState<FeedTab>('summary');
-
+  const [tab, setTab] = useState<(typeof tabs)[number]>('all');
+  const [query, setQuery] = useState('');
+  const entries = selectRecents(useRecents(), tab, query);
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
-      <View style={styles.tabRow}>
-        {(['summary', 'updates', 'history'] as const).map(item => {
-          const active = tab === item;
-          return (
-            <Pressable
-              key={item}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => setTab(item)}
-              style={[
-                styles.chip,
-                {
-                  borderColor: colors.outline,
-                  backgroundColor: active ? colors.primary : colors.surface,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: active ? colors.onPrimary : colors.onSurface },
-                ]}
-              >
-                {item.toUpperCase()}
-              </Text>
-            </Pressable>
-          );
-        })}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('Settings')}
-          style={[styles.chip, { borderColor: colors.outline }]}
-        >
-          <Text style={[styles.chipText, { color: colors.onSurface }]}>
-            SETTINGS
-          </Text>
-        </Pressable>
-      </View>
-
-      <EmptyState
-        title={
-          tab === 'summary'
-            ? 'Feed Summary'
-            : tab === 'updates'
-            ? 'Chapter Updates'
-            : 'Reading History'
-        }
-        subtitle="Connect MangaDex auth and local history to populate this feed."
+      <CollectionHeader
+        title={t('recents')}
+        query={query}
+        onSearch={setQuery}
+        placeholder={t('search_recents')}
       />
+      <View style={styles.tabs}>
+        {tabs.map(key => (
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: key === tab }}
+            onPress={() => setTab(key)}
+            style={[
+              styles.tab,
+              key === tab && { backgroundColor: colors.surfaceVariant },
+            ]}
+          >
+            <Text
+              style={{
+                color: key === tab ? colors.primary : colors.onSurfaceVariant,
+              }}
+            >
+              {t(key)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {entries.length ? (
+        <FlatList
+          data={entries}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.row, { borderBottomColor: colors.surfaceVariant }]}
+              onPress={() =>
+                tab === 'grouped'
+                  ? navigation.navigate('MangaDetail', {
+                      mangaId: item.mangaId,
+                      title: item.series,
+                    })
+                  : navigation.navigate('Reader', {
+                      chapterId: item.id,
+                      mangaId: item.mangaId,
+                      title: item.title,
+                    })
+              }
+            >
+              <Image source={{ uri: item.cover }} style={styles.cover} />
+              <View style={styles.container}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.title, { color: colors.onSurface }]}
+                >
+                  {item.title}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{ color: colors.onSurfaceVariant }}
+                >
+                  {item.series}
+                </Text>
+                {item.time > 0 ? (
+                  <Text
+                    style={[styles.date, { color: colors.onSurfaceVariant }]}
+                  >
+                    {new Date(item.time).toLocaleDateString()}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
+            </Pressable>
+          )}
+        />
+      ) : (
+        <EmptyState
+          title={t(
+            query.trim()
+              ? 'no_results_found'
+              : tab === 'history'
+              ? 'no_recently_read_manga'
+              : tab === 'updates'
+              ? 'no_new_updates_available'
+              : 'no_recent_chapters',
+          )}
+        />
+      )}
     </View>
   );
 }
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  tabRow: {
+  container: { flex: 1 },
+  tabs: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    padding: Size.small,
-    gap: Size.small,
+    marginHorizontal: Size.medium,
+    marginBottom: Size.small,
   },
-  chip: {
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
-    paddingVertical: Size.extraSmall + 2,
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: Size.smedium,
+    borderRadius: Size.large,
   },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Size.smedium,
+    paddingHorizontal: Size.medium,
+    paddingVertical: Size.small,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  cover: { width: 48, height: 66, borderRadius: Size.small },
+  title: { fontSize: 15, fontWeight: '600' },
+  date: { fontSize: 12, marginTop: Size.extraSmall },
+  arrow: { fontSize: 26 },
 });

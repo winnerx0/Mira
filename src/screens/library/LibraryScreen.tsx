@@ -1,18 +1,19 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 
 import { useServices } from '../../app/ServiceContext';
+import { CollectionHeader } from '../../components/CollectionHeader';
 import { MangaCard } from '../../components/MangaCard';
 import {
   EmptyState,
@@ -51,52 +52,41 @@ export function LibraryScreen() {
     loadLibrary(mangaRepository, categoryRepository);
   }, [categoryRepository, loadLibrary, mangaRepository]);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  useFocusEffect(refresh);
 
   const visibleItems = useMemo(
-    () => filterAndSortLibrary(items, searchQuery, sortMode),
-    [items, searchQuery, sortMode],
+    () =>
+      filterAndSortLibrary(items, searchQuery, sortMode, selectedCategoryId),
+    [items, searchQuery, sortMode, selectedCategoryId],
   );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      <CollectionHeader
+        title={t('library')}
+        actionLabel={t('categories')}
+        onAction={() => navigation.navigate('Categories')}
+        query={searchQuery}
+        onSearch={setSearchQuery}
+        placeholder={t('search_library')}
+      />
       <View style={styles.toolbar}>
-        <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder={t('search', { defaultValue: 'Search library' })}
-          placeholderTextColor={colors.onSurfaceVariant}
-          style={[
-            styles.searchInput,
-            {
-              color: colors.onSurface,
-              borderColor: colors.outline,
-              backgroundColor: colors.surfaceVariant,
-            },
-          ]}
-        />
+        <Text style={[styles.heading, { color: colors.onSurface }]}>
+          {categories.find(c => c.id === selectedCategoryId)?.name ?? t('all')}{' '}
+          · {visibleItems.length}
+        </Text>
         <Pressable
           accessibilityRole="button"
+          hitSlop={8}
           onPress={() => setSortMode(sortMode === 'title' ? 'recent' : 'title')}
-          style={[styles.chip, { borderColor: colors.outline }]}
         >
-          <Text style={[styles.chipText, { color: colors.onSurface }]}>
-            {sortMode === 'title' ? 'A-Z' : 'Recent'}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('Categories')}
-          style={[styles.chip, { borderColor: colors.outline }]}
-        >
-          <Text style={[styles.chipText, { color: colors.onSurface }]}>
-            Categories
+          <Text style={[styles.chipText, { color: colors.onSurfaceVariant }]}>
+            {sortMode === 'title'
+              ? t('title') + ' ↑'
+              : t('recently_added') + ' ↓'}
           </Text>
         </Pressable>
       </View>
-
       {categories.length > 0 ? (
         <View style={styles.categoryRow}>
           <Pressable
@@ -122,7 +112,7 @@ export function LibraryScreen() {
                 },
               ]}
             >
-              All
+              {t('all')}
             </Text>
           </Pressable>
           {categories.map(category => {
@@ -156,33 +146,65 @@ export function LibraryScreen() {
 
       {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
-      {isLoading ? (
+      {isLoading && !items.length ? (
         <LoadingView />
       ) : visibleItems.length === 0 ? (
         <EmptyState
-          title={t('library_is_empty', {
-            defaultValue: 'Your library is empty',
-          })}
-          subtitle="Browse MangaDex to add titles to your library."
+          title={
+            items.length
+              ? t('no_results_found')
+              : t('library_is_empty', {
+                  defaultValue: 'Your library is empty',
+                })
+          }
+          subtitle={items.length ? undefined : t('browse_library_hint')}
         />
       ) : (
         <FlatList
           key={`library-grid-${columns}`}
           data={visibleItems}
           numColumns={columns}
+          refreshing={isLoading}
+          onRefresh={refresh}
           keyExtractor={item => String(item.id)}
           contentContainerStyle={styles.grid}
           renderItem={({ item }) => (
-            <MangaCard
-              title={item.userTitle || item.title}
-              coverUrl={item.userCover || item.thumbnailUrl}
-              onPress={() =>
-                navigation.navigate('MangaDetail', {
-                  mangaId: item.url.replace('/title/', ''),
-                  title: item.userTitle || item.title,
-                })
-              }
-            />
+            <View style={[styles.cell, { width: `${100 / columns}%` }]}>
+              <MangaCard
+                title={item.userTitle || item.title}
+                coverUrl={item.userCover || item.thumbnailUrl}
+                onLongPress={() =>
+                  Alert.alert(
+                    t('remove_from_library'),
+                    item.userTitle || item.title,
+                    [
+                      { text: t('cancel'), style: 'cancel' },
+                      {
+                        text: t('remove'),
+                        onPress: async () => {
+                          const result = await mangaRepository.setFavorite(
+                            item.id,
+                            false,
+                          );
+                          if (result.isErr())
+                            Alert.alert(
+                              t('storage_error'),
+                              result.error.message,
+                            );
+                          else refresh();
+                        },
+                      },
+                    ],
+                  )
+                }
+                onPress={() =>
+                  navigation.navigate('MangaDetail', {
+                    mangaId: item.url.replace('/title/', ''),
+                    title: item.userTitle || item.title,
+                  })
+                }
+              />
+            </View>
           )}
         />
       )}
@@ -200,14 +222,7 @@ const styles = StyleSheet.create({
     padding: Size.small,
     gap: Size.small,
   },
-  searchInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
-    paddingVertical: Size.small,
-    fontSize: 14,
-  },
+  heading: { flex: 1, fontSize: 17, fontWeight: '600', marginLeft: Size.small },
   categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -217,7 +232,7 @@ const styles = StyleSheet.create({
   },
   chip: {
     borderWidth: 1,
-    borderRadius: Size.small,
+    borderRadius: Size.large,
     paddingHorizontal: Size.smedium,
     paddingVertical: Size.extraSmall + 2,
   },
@@ -225,7 +240,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  cell: { flexDirection: 'row' },
   grid: {
-    padding: Size.extraSmall,
+    paddingHorizontal: Size.small,
   },
 });
