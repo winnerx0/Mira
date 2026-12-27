@@ -1,5 +1,5 @@
 export const AppConstants = {
-  appName: 'Neko',
+  appName: 'Mira',
   packageName: 'org.nekomanga.neko',
   databaseName: 'tachiyomi.db',
   databaseSchemaVersion: 46,

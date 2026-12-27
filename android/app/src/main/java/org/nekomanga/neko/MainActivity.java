@@ -7,7 +7,7 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate;
 public class MainActivity extends ReactActivity {
   @Override
   protected String getMainComponentName() {
-    return "Neko";
+    return "Mira";
   }
 
   @Override
