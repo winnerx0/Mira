@@ -136,7 +136,7 @@ Per [Local Persistence with AndroidX Room and Exported Schemas](../../adr/2026-0
    - Backfill existing rows from `history JOIN chapters ON history.chapter_id = chapters.id JOIN manga ON chapters.manga_id = manga.id WHERE history.last_read > 0`.
    - Derive `read_date` with `date(datetime(history.last_read / 1000, 'unixepoch', 'localtime'))`.
    - Set `first_read_at = history.last_read`, `last_read_at = history.last_read`, `time_read = history.time_read`, `completed = chapters.read`, and `hidden_from_feed = 0`.
-4. Commit the exported schema JSON at `app/schemas/org.nekomanga.data.database.AppDatabase/47.json`.
+4. Commit the exported schema JSON at `docs/legacy/android-room-schemas/org.nekomanga.data.database.AppDatabase/47.json`.
 
 ### 3.3 DAO & Repository Design
 

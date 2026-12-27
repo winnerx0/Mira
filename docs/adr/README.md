@@ -21,5 +21,6 @@ This folder stores software design decisions for Neko and the reasons for each d
 | 2025-11-11 | Superseded | [Type-Safe App Navigation with AndroidX Navigation 3](2025-11-11-navigation3-type-safe-routing.md) |
 | 2026-04-21 | Superseded | [Local Persistence with AndroidX Room and Exported Schemas](2026-04-21-room-database-persistence.md) |
 | 2026-12-24 | Superseded | [ViewModel Domain Controller Decomposition](2026-12-24-viewmodel-domain-controller-decomposition.md) |
-| 2026-12-25 | Accepted | [React Native Platform Migration](2026-12-25-react-native-platform-migration.md) |
+| 2026-12-25 | Superseded | [React Native Platform Migration](2026-12-25-react-native-platform-migration.md) |
 | 2026-12-25 | Accepted | [Protobuf Backup Codec in TypeScript](2026-12-25-protobuf-backup-typescript-codec.md) |
+| 2026-12-27 | Accepted | [React Native Repository Cutover](2026-12-27-react-native-repository-cutover.md) |

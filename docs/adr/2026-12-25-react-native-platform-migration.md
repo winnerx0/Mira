@@ -1,7 +1,7 @@
 # React Native Platform Migration
 
 - **Date**: 2026-12-25
-- **Status**: Accepted
+- **Status**: Superseded by `2026-12-27-react-native-repository-cutover.md`
 - **Supersedes**: 2016-06-14-injekt-dependency-injection.md, 2022-09-15-sandwich-kotlin-result-network-errors.md, 2025-08-15-coil3-image-loading.md, 2025-11-11-navigation3-type-safe-routing.md, 2026-04-21-room-database-persistence.md, 2026-12-24-viewmodel-domain-controller-decomposition.md
 
 ## Context
