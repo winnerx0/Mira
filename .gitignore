@@ -11,3 +11,51 @@
 */build
 /.gitconfig
 PR_REVIEW_*.md
+
+# React Native and Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+.metro-health-check*
+/coverage
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# iOS
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+DerivedData/
+*.ipa
+*.xcuserstate
+**/.xcode.env.local
+**/Pods/
+/vendor/bundle/
+
+# Android
+.cxx/
+*.hprof
+*.keystore
+*.jks
+
+# Fastlane output
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/screenshots
+**/fastlane/test_output
+
+# JavaScript bundle artifacts
+*.jsbundle

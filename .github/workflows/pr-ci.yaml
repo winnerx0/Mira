@@ -8,22 +8,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pr_check_wrapper:
-    name: Validate Gradle Wrappers
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-
-      - name: Validate Gradle Wrappers
-        uses: gradle/actions/wrapper-validation@v6
-
   rn_js_checks:
     name: RN Typecheck, Lint & Unit Tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rn
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -31,9 +18,9 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: rn/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: rn/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -61,9 +48,9 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: rn/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: rn/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -76,8 +63,7 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        working-directory: rn
 
       - name: Build RN debug APK
         run: ./gradlew assembleDebug
-        working-directory: rn/android
+        working-directory: android

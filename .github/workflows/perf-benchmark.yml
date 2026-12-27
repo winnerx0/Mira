@@ -14,9 +14,9 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: rn/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: rn/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -29,8 +29,7 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        working-directory: rn
 
       - name: Build RN release APK (universal)
         run: ./gradlew assembleRelease
-        working-directory: rn/android
+        working-directory: android

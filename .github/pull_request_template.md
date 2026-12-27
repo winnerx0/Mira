@@ -9,15 +9,15 @@
 
 ## Verification
 
-- [ ] `./gradlew ktfmtFormat`
-- [ ] `./gradlew testDebugUnitTest`
-- [ ] `./gradlew lintDebug`
-- [ ] `./gradlew assembleDebug`
+- [ ] `npm run typecheck`
+- [ ] `npm run lint`
+- [ ] `npm run format:check`
+- [ ] `npm test -- --ci`
+- [ ] `cd android && ./gradlew assembleDebug`
 - [ ] N/A (docs or config only)
 
 ## Architecture & Data Safety
 
-- [ ] No Room schema, backup `@ProtoNumber`, or preference key breaking changes (or verified with migration/keep rules)
 - [ ] Updated or added a dated ADR in `docs/adr/` (if this is a macro design decision)
 
 ## Screenshots / Notes
