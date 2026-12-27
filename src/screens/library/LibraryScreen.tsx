@@ -1,4 +1,6 @@
-import React, { useCallback, useMemo } from 'react';
+import { RemoveLibrarySheet } from '../../components/RemoveLibrarySheet';
+import type { MangaRecord } from '../../data/database/repositories/mangaRepository';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -30,7 +32,8 @@ export function LibraryScreen() {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const columns = getGridColumns(width);
-  const { mangaRepository, categoryRepository } = useServices();
+  const [removing, setRemoving] = useState<MangaRecord>();
+  const { mangaRepository, categoryRepository, keyValueStore } = useServices();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -62,6 +65,27 @@ export function LibraryScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      {removing ? (
+        <RemoveLibrarySheet
+          title={removing.userTitle || removing.title}
+          onClose={() => setRemoving(undefined)}
+          onRemove={async () => {
+            setRemoving(undefined);
+            const result = await mangaRepository.setFavorite(
+              removing.id,
+              false,
+            );
+            if (result.isErr())
+              Alert.alert(t('storage_error'), result.error.message);
+            else {
+              keyValueStore.delete(
+                'library.cache.' + removing.url.replace('/title/', ''),
+              );
+              refresh();
+            }
+          }}
+        />
+      ) : null}
       <CollectionHeader
         title={t('library')}
         actionLabel={t('categories')}
@@ -172,31 +196,14 @@ export function LibraryScreen() {
             <View style={[styles.cell, { width: `${100 / columns}%` }]}>
               <MangaCard
                 title={item.userTitle || item.title}
-                coverUrl={item.userCover || item.thumbnailUrl}
-                onLongPress={() =>
-                  Alert.alert(
-                    t('remove_from_library'),
-                    item.userTitle || item.title,
-                    [
-                      { text: t('cancel'), style: 'cancel' },
-                      {
-                        text: t('remove'),
-                        onPress: async () => {
-                          const result = await mangaRepository.setFavorite(
-                            item.id,
-                            false,
-                          );
-                          if (result.isErr())
-                            Alert.alert(
-                              t('storage_error'),
-                              result.error.message,
-                            );
-                          else refresh();
-                        },
-                      },
-                    ],
-                  )
+                coverUrl={
+                  keyValueStore.getString(
+                    'manga.cover.' + item.url.replace('/title/', ''),
+                  ) ||
+                  item.userCover ||
+                  item.thumbnailUrl
                 }
+                onLongPress={() => setRemoving(item)}
                 onPress={() =>
                   navigation.navigate('MangaDetail', {
                     mangaId: item.url.replace('/title/', ''),

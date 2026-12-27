@@ -12,6 +12,8 @@ export type RootStackParamList = {
   };
   Categories: undefined;
   Settings: undefined;
+  About: undefined;
+  TrackingSettings: undefined;
   Reader: {
     readonly mangaId: string;
     readonly chapterId: string;

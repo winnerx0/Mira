@@ -27,7 +27,6 @@ import { ReaderModes } from '../../reader/ReaderModes';
 import { useReaderStore } from '../../reader/readerStore';
 import { resolveColorScheme, useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
-import { version } from '../../../package.json';
 
 const themes = ['system', 'light', 'dark', 'amoled'] as const;
 function ThemeCards() {
@@ -155,8 +154,14 @@ export function SettingsScreen() {
       icon: ChartNoAxesColumn,
       title: 'tracking',
       description: 'tracking_help',
+      action: () => navigation.navigate('TrackingSettings'),
     },
-    { icon: Info, title: 'about', description: 'app_name' },
+    {
+      icon: Info,
+      title: 'about',
+      description: 'app_name',
+      action: () => navigation.navigate('About'),
+    },
   ].filter(s =>
     (t(s.title) + ' ' + (s.description ? t(s.description) : ''))
       .toLowerCase()
@@ -201,7 +206,6 @@ export function SettingsScreen() {
                     ]}
                   >
                     {t(description)}
-                    {title === 'about' ? ' · ' + version : ''}
                   </Text>
                 ) : null}
               </View>

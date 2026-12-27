@@ -1,3 +1,5 @@
+import { AboutScreen } from '../screens/settings/AboutScreen';
+import { TrackingSettingsScreen } from '../screens/settings/TrackingSettingsScreen';
 import React from 'react';
 import {
   Pressable,
@@ -169,6 +171,16 @@ export function RootNavigator() {
         name="Settings"
         component={SettingsScreen}
         options={{ title: t('settings') }}
+      />
+      <Stack.Screen
+        name="About"
+        component={AboutScreen}
+        options={{ title: t('about') }}
+      />
+      <Stack.Screen
+        name="TrackingSettings"
+        component={TrackingSettingsScreen}
+        options={{ title: t('tracking') }}
       />
       <Stack.Screen
         name="Reader"

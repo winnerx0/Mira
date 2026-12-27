@@ -1,11 +1,6 @@
+import { MiraLoadingMark } from './MiraLoadingMark';
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Size } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
@@ -13,8 +8,12 @@ import { useTheme } from '../theme/ThemeContext';
 export function LoadingView({ label }: { readonly label?: string }) {
   const { colors } = useTheme();
   return (
-    <View style={styles.centered}>
-      <ActivityIndicator size="large" color={colors.primary} />
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      style={styles.centered}
+    >
+      <MiraLoadingMark />
       {label ? (
         <Text style={[styles.message, { color: colors.onSurfaceVariant }]}>
           {label}

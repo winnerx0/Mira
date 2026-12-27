@@ -1,3 +1,4 @@
+import { readLibraryCache, writeLibraryCache } from './libraryCache';
 import type { KeyValueStore } from '../../data/preferences/store';
 import type { MangaRepository } from '../../data/database/repositories/mangaRepository';
 import { create } from 'zustand';
@@ -27,7 +28,10 @@ export interface MangaDetailState {
     languages?: readonly string[],
     storage?: KeyValueStore,
   ): Promise<void>;
-  toggleFavorite(repository: MangaRepository): Promise<void>;
+  toggleFavorite(
+    repository: MangaRepository,
+    storage?: KeyValueStore,
+  ): Promise<void>;
   toggleChapterRead(chapterId: string, storage?: KeyValueStore): void;
 }
 
@@ -54,41 +58,56 @@ export function createMangaDetailStore() {
         saveError: null,
         isFavorite: false,
       });
-      const [mangaRes, chaptersRes, local] = await Promise.all([
-        client.viewManga(mangaId),
-        client.viewChapters(mangaId, languages, { includeUnavailable: false }),
-        repository.getByUrl('/title/' + mangaId),
-      ]);
+      const local = await repository.getByUrl('/title/' + mangaId);
       if (current !== request) return;
       if (local.isErr()) {
         set({ isLoading: false, error: local.error.message });
         return;
       }
-
-      if (mangaRes.isErr()) {
-        set({ isLoading: false, error: mangaRes.error.message });
-        return;
-      }
-
-      const chapters = chaptersRes.isOk()
-        ? chaptersRes.value.data.map(mapChapterDtoToSummary)
-        : [];
-      set({
-        isLoading: false,
-        error: null,
-        readChapterIds: storage
+      const favorite = local.value?.favorite ?? false;
+      const cached = favorite ? readLibraryCache(storage, mangaId) : undefined;
+      const read = (chapters: readonly ChapterSummary[]) =>
+        storage
           ? chapters
               .filter(ch => storage.getBoolean('chapter.read.' + ch.id))
               .map(ch => ch.id)
-          : get().readChapterIds,
-        isFavorite: local.value?.favorite ?? false,
-        manga: mapMangaDtoToSummary(mangaRes.value.data, '512'),
-        chaptersFailed: chaptersRes.isErr(),
+          : get().readChapterIds;
+      if (cached)
+        set({
+          ...cached,
+          isFavorite: true,
+          isLoading: false,
+          chaptersFailed: false,
+          readChapterIds: read(cached.chapters),
+        });
+      const [mangaRes, chaptersRes] = await Promise.all([
+        client.viewManga(mangaId),
+        client.viewChapters(mangaId, languages, { includeUnavailable: false }),
+      ]);
+      if (current !== request) return;
+      if (mangaRes.isErr()) {
+        if (!cached) set({ isLoading: false, error: mangaRes.error.message });
+        return;
+      }
+      const manga = mapMangaDtoToSummary(mangaRes.value.data, '512');
+      const chapters = chaptersRes.isOk()
+        ? chaptersRes.value.data.map(mapChapterDtoToSummary)
+        : cached?.chapters ?? [];
+      const isFavorite = cached ? get().isFavorite : favorite;
+      if (isFavorite && chaptersRes.isOk())
+        writeLibraryCache(storage, manga, chapters);
+      set({
+        manga,
         chapters,
+        isFavorite,
+        isLoading: false,
+        error: null,
+        chaptersFailed: chaptersRes.isErr() && !cached,
+        readChapterIds: read(chapters),
       });
     },
 
-    async toggleFavorite(repository) {
+    async toggleFavorite(repository, storage) {
       const { manga, saving } = get();
       if (!manga || saving) return;
       set({ saving: true, saveError: null });
@@ -117,6 +136,15 @@ export function createMangaDetailStore() {
               dateAdded: Date.now(),
               initialized: true,
             });
+        if (result.isOk()) {
+          if (favorite)
+            writeLibraryCache(
+              storage,
+              manga,
+              get().manga?.id === manga.id ? get().chapters : [],
+            );
+          else storage?.delete('library.cache.' + manga.id);
+        }
         if (get().manga?.id !== manga.id) return;
         if (result.isErr()) set({ saveError: result.error.message });
         else set({ isFavorite: favorite });

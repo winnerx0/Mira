@@ -97,3 +97,18 @@ export function useTheme(): ThemeContextValue {
   }
   return ctx;
 }
+
+export function SurfaceTheme({
+  colors,
+  children,
+}: {
+  colors: ColorScheme;
+  children: React.ReactNode;
+}) {
+  const parent = useTheme();
+  return (
+    <ThemeContext.Provider value={{ ...parent, colors }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}

@@ -1,6 +1,8 @@
+import { RemoveLibrarySheet } from '../../components/RemoveLibrarySheet';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Image,
   Pressable,
   ScrollView,
   Share,
@@ -31,7 +33,7 @@ import {
 import { MdConstants } from '../../data/network/mangadex/constants';
 import type { ChapterSummary } from '../../data/network/mangadex/mappers';
 import type { RootStackParamList } from '../../navigation/types';
-import { useTheme } from '../../theme/ThemeContext';
+import { SurfaceTheme, useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
 import { useRecents } from '../feed/recents';
 import { MangaHeader } from './MangaHeader';
@@ -47,10 +49,11 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MangaDetail'>;
 export function MangaDetailScreen({ route, navigation }: Props) {
   const { mangaId } = route.params;
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const theme = useTheme();
   const { width } = useWindowDimensions();
   const { top, bottom, left, right } = useSafeAreaInsets();
   const wide = width - left - right >= 840;
+  const [removing, setRemoving] = useState(false);
   const [tracking, setTracking] = useState(false);
   const [ascending, setAscending] = useState(false);
   const [filter, setFilter] = useState<ChapterFilter>('all');
@@ -60,6 +63,25 @@ export function MangaDetailScreen({ route, navigation }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const list = useRef<FlatList<ChapterSummary>>(null);
   const { mangaDexClient, mangaRepository, keyValueStore } = useServices();
+  const [cover, setCover] = useState(() =>
+    keyValueStore.getString('manga.cover.' + mangaId),
+  );
+  const palettes = theme.isDark
+    ? ['#AACBFA', '#A8D6A5', '#F5BADE', '#F9C290']
+    : ['#375D8D', '#3A6744', '#85466F', '#90511F'];
+  const accent = cover
+    ? palettes[
+        Array.from(cover).reduce(
+          (hash, char) => (hash * 31 + char.charCodeAt(0)) % 4294967296,
+          0,
+        ) % palettes.length
+      ]
+    : theme.colors.primary;
+  const colors = {
+    ...theme.colors,
+    primary: accent,
+    onPrimary: cover && theme.isDark ? '#172023' : theme.colors.onPrimary,
+  };
   const {
     manga,
     chapters,
@@ -98,6 +120,11 @@ export function MangaDetailScreen({ route, navigation }: Props) {
       useRecents.getState().addChapters(manga, chapters);
   }, [manga, mangaId, chapters, chaptersFailed]);
 
+  const cachedCover = cover || manga?.coverUrl;
+  useEffect(() => {
+    if (isFavorite && cachedCover) Image.prefetch(cachedCover).catch(() => {});
+  }, [isFavorite, cachedCover]);
+
   const open = (chapter: ChapterSummary) =>
     navigation.navigate('Reader', {
       chapterId: chapter.id,
@@ -112,6 +139,17 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     <MangaHeader
       key={mangaId}
       manga={active}
+      cover={cover || active.coverUrl}
+      onCover={url => {
+        const key = 'manga.cover.' + mangaId;
+        if (url === active.coverUrl) {
+          keyValueStore.delete(key);
+          setCover(undefined);
+        } else {
+          keyValueStore.setString(key, url);
+          setCover(url);
+        }
+      }}
       wide={wide}
       favorite={isFavorite}
       saving={saving}
@@ -120,7 +158,11 @@ export function MangaDetailScreen({ route, navigation }: Props) {
       onRead={() => {
         if (quick) open(quick.chapter);
       }}
-      onFavorite={() => toggleFavorite(mangaRepository)}
+      onFavorite={() =>
+        isFavorite
+          ? setRemoving(true)
+          : toggleFavorite(mangaRepository, keyValueStore)
+      }
       onTrack={() => setTracking(true)}
     />
   ) : null;
@@ -252,158 +294,176 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     if (next !== collapsed) setCollapsed(next);
   };
   return (
-    <View
-      style={[
-        styles.root,
-        {
-          backgroundColor: colors.surface,
-          paddingLeft: left,
-          paddingRight: right,
-        },
-      ]}
-    >
-      {tracking && active ? (
-        <TrackingSheet
-          id={active.id}
-          title={active.title}
-          close={() => setTracking(false)}
-        />
-      ) : null}
-      {wide || !active ? (
-        <View style={[styles.pane, wide && styles.split]}>
-          {!active || isLoading ? (
-            <View style={[styles.pane, { paddingTop: top + 64 }]}>
-              {error ? (
-                <ErrorBanner message={error} onRetry={reload} />
-              ) : (
-                <LoadingView />
-              )}
-            </View>
-          ) : wide ? (
-            <ScrollView
-              onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
-              scrollEventThrottle={32}
-              contentContainerStyle={{ paddingBottom: bottom }}
-            >
-              {header}
-            </ScrollView>
-          ) : null}
-          {toolbar}
-        </View>
-      ) : null}
-      {active && !isLoading ? (
-        <View
-          style={[
-            styles.pane,
-            wide && {
-              borderLeftWidth: StyleSheet.hairlineWidth,
-              borderLeftColor: colors.outline,
-            },
-            (wide || searching) && {
-              paddingTop: top + (wide ? Size.small : 56),
-            },
-          ]}
-        >
-          {wide || searching ? controls : null}
-          <FlatList
-            ref={list}
-            keyboardShouldPersistTaps="handled"
-            data={visible}
-            keyExtractor={item => item.id}
-            onScroll={
-              wide || searching
-                ? undefined
-                : e => onScroll(e.nativeEvent.contentOffset.y)
-            }
-            scrollEventThrottle={32}
-            contentContainerStyle={{ paddingBottom: bottom + Size.large }}
-            ListHeaderComponent={
-              wide || searching ? undefined : (
-                <>
-                  {header}
-                  {controls}
-                </>
-              )
-            }
-            ListEmptyComponent={
-              chaptersFailed ? (
-                <ErrorBanner
-                  message={t('chapter_list_error')}
-                  onRetry={reload}
-                />
-              ) : (
-                <EmptyState
-                  title={t(
-                    chapters.length ? 'no_results_found' : 'no_chapters_error',
-                  )}
-                />
-              )
-            }
-            renderItem={({ item, index }) => {
-              const isRead = read.has(item.id);
-              const Mark = isRead ? CircleCheck : Circle;
-              const date = Date.parse(item.readableAt);
-              return (
-                <View
-                  style={[
-                    styles.chapter,
-                    {
-                      backgroundColor: colors.surfaceVariant + '99',
-                    },
-                    index === 0 && styles.firstChapter,
-                    index === visible.length - 1 && styles.lastChapter,
-                  ]}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => open(item)}
-                    style={styles.chapterBody}
-                  >
-                    <Text
-                      style={[
-                        styles.chapterTitle,
-                        {
-                          color: isRead
-                            ? colors.onSurfaceVariant
-                            : colors.onSurface,
-                        },
-                        isRead && styles.read,
-                      ]}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.meta, { color: colors.onSurfaceVariant }]}
-                    >
-                      {[
-                        Number.isFinite(date)
-                          ? new Date(date).toLocaleDateString()
-                          : null,
-                        item.scanlator,
-                      ]
-                        .filter(Boolean)
-                        .join('  ·  ')}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      isRead ? 'mark_as_unread' : 'mark_as_read',
-                    )}
-                    onPress={() => toggleChapterRead(item.id, keyValueStore)}
-                    style={styles.icon}
-                  >
-                    <Mark size={21} color={colors.primary} />
-                  </Pressable>
-                </View>
-              );
+    <SurfaceTheme colors={colors}>
+      <View
+        style={[
+          styles.root,
+          {
+            backgroundColor: colors.surface,
+            paddingLeft: left,
+            paddingRight: right,
+          },
+        ]}
+      >
+        {removing && active ? (
+          <RemoveLibrarySheet
+            title={active.title}
+            onClose={() => setRemoving(false)}
+            onRemove={() => {
+              setRemoving(false);
+              toggleFavorite(mangaRepository, keyValueStore);
             }}
           />
-          {!wide ? toolbar : null}
-        </View>
-      ) : null}
-    </View>
+        ) : null}
+        {tracking && active ? (
+          <TrackingSheet
+            aniListId={active.aniListId}
+            id={active.id}
+            title={active.title}
+            close={() => setTracking(false)}
+          />
+        ) : null}
+        {wide || !active ? (
+          <View style={[styles.pane, wide && styles.split]}>
+            {!active || isLoading ? (
+              <View style={[styles.pane, { paddingTop: top + 64 }]}>
+                {error ? (
+                  <ErrorBanner message={error} onRetry={reload} />
+                ) : (
+                  <LoadingView />
+                )}
+              </View>
+            ) : wide ? (
+              <ScrollView
+                onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
+                scrollEventThrottle={32}
+                contentContainerStyle={{ paddingBottom: bottom }}
+              >
+                {header}
+              </ScrollView>
+            ) : null}
+            {toolbar}
+          </View>
+        ) : null}
+        {active && !isLoading ? (
+          <View
+            style={[
+              styles.pane,
+              wide && {
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                borderLeftColor: colors.outline,
+              },
+              (wide || searching) && {
+                paddingTop: top + (wide ? Size.small : 56),
+              },
+            ]}
+          >
+            {wide || searching ? controls : null}
+            <FlatList
+              ref={list}
+              keyboardShouldPersistTaps="handled"
+              data={visible}
+              keyExtractor={item => item.id}
+              onScroll={
+                wide || searching
+                  ? undefined
+                  : e => onScroll(e.nativeEvent.contentOffset.y)
+              }
+              scrollEventThrottle={32}
+              contentContainerStyle={{ paddingBottom: bottom + Size.large }}
+              ListHeaderComponent={
+                wide || searching ? undefined : (
+                  <>
+                    {header}
+                    {controls}
+                  </>
+                )
+              }
+              ListEmptyComponent={
+                chaptersFailed ? (
+                  <ErrorBanner
+                    message={t('chapter_list_error')}
+                    onRetry={reload}
+                  />
+                ) : (
+                  <EmptyState
+                    title={t(
+                      chapters.length
+                        ? 'no_results_found'
+                        : 'no_chapters_error',
+                    )}
+                  />
+                )
+              }
+              renderItem={({ item, index }) => {
+                const isRead = read.has(item.id);
+                const Mark = isRead ? CircleCheck : Circle;
+                const date = Date.parse(item.readableAt);
+                return (
+                  <View
+                    style={[
+                      styles.chapter,
+                      {
+                        backgroundColor: colors.surfaceVariant + '99',
+                      },
+                      index === 0 && styles.firstChapter,
+                      index === visible.length - 1 && styles.lastChapter,
+                    ]}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => open(item)}
+                      style={styles.chapterBody}
+                    >
+                      <Text
+                        style={[
+                          styles.chapterTitle,
+                          {
+                            color: isRead
+                              ? colors.onSurfaceVariant
+                              : colors.onSurface,
+                          },
+                          isRead && styles.read,
+                        ]}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.meta,
+                          { color: colors.onSurfaceVariant },
+                        ]}
+                      >
+                        {[
+                          Number.isFinite(date)
+                            ? new Date(date).toLocaleDateString()
+                            : null,
+                          item.scanlator,
+                        ]
+                          .filter(Boolean)
+                          .join('  ·  ')}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t(
+                        isRead ? 'mark_as_unread' : 'mark_as_read',
+                      )}
+                      onPress={() => toggleChapterRead(item.id, keyValueStore)}
+                      style={styles.icon}
+                    >
+                      <Mark size={21} color={colors.primary} />
+                    </Pressable>
+                  </View>
+                );
+              }}
+            />
+            {!wide ? toolbar : null}
+          </View>
+        ) : null}
+      </View>
+    </SurfaceTheme>
   );
 }
 const styles = StyleSheet.create({
