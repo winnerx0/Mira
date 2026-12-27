@@ -1,7 +1,16 @@
-# Neko
+# Mira
 
-Neko is an open-source MangaDex reader built with React Native and TypeScript.
-The React Native application is the only maintained application in this repository.
+Mira is an open-source manga reader built with React Native and TypeScript. It uses MangaDex for manga and chapter data. The React Native application in the repository root is the maintained application.
+
+## Features
+
+- Browse and search manga from MangaDex and the supported public sources.
+- Save manga to a library. Mira stores manga details and covers in its local cache.
+- Read chapters with reader controls, chapter filters, and reading progress.
+- Track manga with AniList. Link an account from Settings → Tracking.
+- Choose manga covers and use themes based on the selected cover.
+- View recent reading activity and manga details, including available AniList information.
+- Search supported Komga or Suwayomi servers from Browse → Sources.
 
 ## Development
 
@@ -40,9 +49,8 @@ npm run format:check
 npm test -- --ci
 ```
 
-See the [React Native setup guide](https://reactnative.dev/docs/set-up-your-environment)
-for platform requirements.
+See the [React Native setup guide](https://reactnative.dev/docs/set-up-your-environment) for platform requirements.
 
 ## License
 
-Neko is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+Mira is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
