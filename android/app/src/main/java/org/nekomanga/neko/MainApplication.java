@@ -6,6 +6,7 @@ import com.facebook.react.ReactApplication;
 import com.facebook.react.ReactHost;
 import com.facebook.react.ReactNativeApplicationEntryPoint;
 import com.facebook.react.defaults.DefaultReactHost;
+import java.util.Collections;
 
 public class MainApplication extends Application implements ReactApplication {
   private ReactHost reactHost;
@@ -15,7 +16,18 @@ public class MainApplication extends Application implements ReactApplication {
     if (reactHost == null) {
       reactHost =
           DefaultReactHost.getDefaultReactHost(
-              getApplicationContext(), new PackageList(this).getPackages());
+              getApplicationContext(),
+              new PackageList(this).getPackages(),
+              "index",
+              "index.android.bundle",
+              null,
+              null,
+              BuildConfig.DEBUG,
+              Collections.emptyList(),
+              exception -> {
+                throw new RuntimeException(exception);
+              },
+              null);
     }
     return reactHost;
   }
