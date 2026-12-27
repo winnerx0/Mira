@@ -4,7 +4,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -13,6 +12,10 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 
 import { useServices } from '../../app/ServiceContext';
+import { CollectionHeader } from '../../components/CollectionHeader';
+import Flame from 'lucide-react-native/icons/flame';
+import Clock from 'lucide-react-native/icons/clock';
+import Search from 'lucide-react-native/icons/search';
 import { MangaCard } from '../../components/MangaCard';
 import {
   EmptyState,
@@ -25,9 +28,9 @@ import { Size } from '../../theme/tokens';
 import { type BrowseMode, useBrowseStore } from './browseStore';
 
 const MODE_LABELS: Record<BrowseMode, string> = {
-  popular: 'Popular',
-  recent: 'Recent',
-  search: 'Search',
+  popular: 'browse_popular',
+  recent: 'browse_recent',
+  search: 'search',
 };
 
 export function BrowseScreen() {
@@ -60,37 +63,17 @@ export function BrowseScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
-      <View style={styles.searchRow}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={() => loadCurrent('search', query)}
-          returnKeyType="search"
-          placeholder={t('search', { defaultValue: 'Search MangaDex' })}
-          placeholderTextColor={colors.onSurfaceVariant}
-          style={[
-            styles.searchInput,
-            {
-              color: colors.onSurface,
-              borderColor: colors.outline,
-              backgroundColor: colors.surfaceVariant,
-            },
-          ]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => loadCurrent('search', query)}
-          style={[styles.searchButton, { backgroundColor: colors.primary }]}
-        >
-          <Text style={[styles.searchButtonText, { color: colors.onPrimary }]}>
-            Go
-          </Text>
-        </Pressable>
-      </View>
-
+      <CollectionHeader
+        title={t('browse')}
+        query={query}
+        onSearch={setQuery}
+        placeholder={t('browse_search')}
+        onSubmit={() => loadCurrent('search', query)}
+      />
       <View style={styles.modeRow}>
         {(['popular', 'recent', 'search'] as const).map(item => {
           const active = mode === item;
+          const Icon = { popular: Flame, recent: Clock, search: Search }[item];
           return (
             <Pressable
               key={item}
@@ -104,13 +87,17 @@ export function BrowseScreen() {
                 },
               ]}
             >
+              <Icon
+                size={16}
+                color={active ? colors.onPrimary : colors.onSurface}
+              />
               <Text
                 style={[
                   styles.modeText,
                   { color: active ? colors.onPrimary : colors.onSurface },
                 ]}
               >
-                {MODE_LABELS[item]}
+                {t(MODE_LABELS[item])}
               </Text>
             </Pressable>
           );
@@ -133,16 +120,18 @@ export function BrowseScreen() {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.grid}
           renderItem={({ item }) => (
-            <MangaCard
-              title={item.title}
-              coverUrl={item.coverUrl}
-              onPress={() =>
-                navigation.navigate('MangaDetail', {
-                  mangaId: item.id,
-                  title: item.title,
-                })
-              }
-            />
+            <View style={[styles.cell, { width: `${100 / columns}%` }]}>
+              <MangaCard
+                title={item.title}
+                coverUrl={item.coverUrl}
+                onPress={() =>
+                  navigation.navigate('MangaDetail', {
+                    mangaId: item.id,
+                    title: item.title,
+                  })
+                }
+              />
+            </View>
           )}
         />
       )}
@@ -154,29 +143,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  searchRow: {
-    flexDirection: 'row',
-    padding: Size.small,
-    gap: Size.small,
-    alignItems: 'center',
-  },
-  searchInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
-    paddingVertical: Size.small,
-    fontSize: 14,
-  },
-  searchButton: {
-    paddingHorizontal: Size.medium,
-    paddingVertical: Size.small + 2,
-    borderRadius: Size.small,
-  },
-  searchButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  cell: { flexDirection: 'row' },
   modeRow: {
     flexDirection: 'row',
     paddingHorizontal: Size.small,
@@ -184,9 +151,14 @@ const styles = StyleSheet.create({
     gap: Size.small,
   },
   modeChip: {
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Size.extraSmall,
+    minHeight: 42,
+    borderRadius: Size.large,
+    paddingHorizontal: Size.extraSmall,
     paddingVertical: Size.extraSmall + 2,
   },
   modeText: {

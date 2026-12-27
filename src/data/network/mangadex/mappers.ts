@@ -16,6 +16,10 @@ export interface MangaSummary {
   readonly contentRating: string;
   readonly authors: readonly string[];
   readonly artists: readonly string[];
+  readonly year?: number | null;
+  readonly lastChapter?: string | null;
+  readonly alternateTitles?: readonly string[];
+  readonly genres?: readonly string[];
 }
 
 export interface ChapterSummary {
@@ -85,10 +89,25 @@ export function mapMangaDtoToSummary(
     .map(r => r.attributes?.name?.trim())
     .filter((name): name is string => Boolean(name));
 
+  const title = pickLocalizedText(dto.attributes.title) || 'Untitled';
+  const alternateTitles = (dto.attributes.altTitles ?? [])
+    .map(value => pickLocalizedText(value))
+    .filter(value => value && value !== title);
+  const genres = (dto.attributes.tags ?? [])
+    .filter(
+      tag =>
+        tag.attributes?.group === 'genre' || tag.attributes?.group === 'theme',
+    )
+    .map(tag => pickLocalizedText(tag.attributes?.name))
+    .filter(Boolean);
   return {
     id: dto.id,
     url: `/title/${dto.id}`,
-    title: pickLocalizedText(dto.attributes.title) || 'Untitled',
+    title,
+    year: dto.attributes.year,
+    lastChapter: dto.attributes.lastChapter,
+    alternateTitles: [...new Set(alternateTitles)],
+    genres: [...new Set(genres)],
     description: pickLocalizedText(dto.attributes.description),
     coverUrl: buildCoverUrl(dto.id, dto.relationships, coverSize),
     status: dto.attributes.status ?? 'unknown',

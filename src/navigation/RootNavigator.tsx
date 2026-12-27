@@ -12,6 +12,9 @@ import {
 } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { TabIcon } from './TabIcon';
 import { ReaderScreen } from '../reader/ReaderScreen';
 import { BrowseScreen } from '../screens/browse/BrowseScreen';
 import { CategoriesScreen } from '../screens/category/CategoriesScreen';
@@ -26,7 +29,14 @@ import type { MainTabParamList, RootStackParamList } from './types';
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+const labels = {
+  Library: 'library',
+  Feed: 'recents',
+  Browse: 'browse',
+} as const;
+
 function SideRailTabBar({ state, navigation }: BottomTabBarProps) {
+  const { t } = useTranslation();
   const { colors } = useTheme();
   return (
     <View
@@ -51,6 +61,10 @@ function SideRailTabBar({ state, navigation }: BottomTabBarProps) {
               focused && { backgroundColor: colors.surfaceVariant },
             ]}
           >
+            <TabIcon
+              name={route.name as keyof MainTabParamList}
+              focused={focused}
+            />
             <Text
               style={[
                 styles.railText,
@@ -59,7 +73,7 @@ function SideRailTabBar({ state, navigation }: BottomTabBarProps) {
                 },
               ]}
             >
-              {route.name}
+              {t(labels[route.name as keyof MainTabParamList])}
             </Text>
           </Pressable>
         );
@@ -72,14 +86,33 @@ function renderSideRail(props: BottomTabBarProps) {
   return <SideRailTabBar {...props} />;
 }
 
+function iconFor(name: keyof MainTabParamList) {
+  return function renderIcon({ focused }: { focused: boolean }) {
+    return <TabIcon name={name} focused={focused} />;
+  };
+}
+const tabIcons = {
+  Library: iconFor('Library'),
+  Feed: iconFor('Feed'),
+  Browse: iconFor('Browse'),
+};
+
 function MainTabs() {
+  const { t } = useTranslation();
   const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_BREAKPOINT_WIDTH;
 
   return (
     <Tab.Navigator
-      screenOptions={{
+      screenOptions={({ route }) => ({
+        title: t(labels[route.name]),
+        headerShown: false,
+        headerShadowVisible: false,
+        tabBarIcon: tabIcons[route.name],
+        tabBarLabelStyle: styles.label,
+        tabBarIconStyle: styles.icon,
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.onSurface,
         tabBarActiveTintColor: colors.primary,
@@ -89,9 +122,13 @@ function MainTabs() {
           ? { display: 'none' }
           : {
               backgroundColor: colors.surface,
-              borderTopColor: colors.outline,
+              borderTopWidth: 0,
+              elevation: 0,
+              height: 68 + bottom,
+              paddingTop: 6,
+              paddingBottom: bottom + 4,
             },
-      }}
+      })}
       tabBar={isTablet ? renderSideRail : undefined}
     >
       <Tab.Screen name="Library" component={LibraryScreen} />
@@ -102,6 +139,7 @@ function MainTabs() {
 }
 
 export function RootNavigator() {
+  const { t } = useTranslation();
   const { colors } = useTheme();
 
   return (
@@ -120,17 +158,17 @@ export function RootNavigator() {
       <Stack.Screen
         name="MangaDetail"
         component={MangaDetailScreen}
-        options={({ route }) => ({ title: route.params.title })}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="Categories"
         component={CategoriesScreen}
-        options={{ title: 'Categories' }}
+        options={{ title: t('categories') }}
       />
       <Stack.Screen
         name="Settings"
         component={SettingsScreen}
-        options={{ title: 'Settings' }}
+        options={{ title: t('settings') }}
       />
       <Stack.Screen
         name="Reader"
@@ -142,6 +180,8 @@ export function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
+  icon: { width: 64, height: 34 },
+  label: { fontSize: 12, fontWeight: '500' },
   rail: {
     position: 'absolute',
     left: 0,

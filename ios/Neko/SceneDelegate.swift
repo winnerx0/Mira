@@ -30,7 +30,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     #endif
     
     reactNativeFactory?.startReactNative(
-      withModuleName: "Neko",
+      withModuleName: "Mira",
       in: window,
       connectionOptions: connectionOptions
     )

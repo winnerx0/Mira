@@ -1,137 +1,267 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
+  Switch,
   Text,
-  TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
-
-import { useTheme, type ThemeMode } from '../../theme/ThemeContext';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ChartNoAxesColumn from 'lucide-react-native/icons/chart-no-axes-column';
+import Folder from 'lucide-react-native/icons/folder';
+import Palette from 'lucide-react-native/icons/palette';
+import Settings2 from 'lucide-react-native/icons/settings-2';
+import Info from 'lucide-react-native/icons/info';
+import CloudDownload from 'lucide-react-native/icons/cloud-download';
+import { useTranslation } from 'react-i18next';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../navigation/types';
+import { useServices } from '../../app/ServiceContext';
+import { SearchBar } from '../../components/SearchBar';
+import { ReaderModes } from '../../reader/ReaderModes';
+import { useReaderStore } from '../../reader/readerStore';
+import { resolveColorScheme, useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
-import { filterSettingsSections } from './settingsRegistry';
+import { version } from '../../../package.json';
 
-const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark', 'amoled'];
-
-export function SettingsScreen() {
+const themes = ['system', 'light', 'dark', 'amoled'] as const;
+function ThemeCards() {
+  const { t } = useTranslation();
   const { colors, mode, setMode } = useTheme();
-  const [query, setQuery] = useState('');
-
-  const sections = useMemo(() => filterSettingsSections(query), [query]);
-
+  const system = useColorScheme();
   return (
-    <View style={[styles.container, { backgroundColor: colors.surface }]}>
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search settings"
-        placeholderTextColor={colors.onSurfaceVariant}
-        style={[
-          styles.search,
-          {
-            color: colors.onSurface,
-            borderColor: colors.outline,
-            backgroundColor: colors.surfaceVariant,
-          },
-        ]}
-      />
-
-      <View style={styles.themeRow}>
-        <Text style={[styles.label, { color: colors.onSurface }]}>Theme:</Text>
-        {THEME_MODES.map(item => {
-          const active = mode === item;
-          return (
-            <Pressable
-              key={item}
-              accessibilityRole="button"
-              onPress={() => setMode(item)}
+    <View style={styles.cards}>
+      {themes.map(item => {
+        const palette = resolveColorScheme(item, system).colors;
+        const selected = item === mode;
+        return (
+          <Pressable
+            key={item}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            onPress={() => setMode(item)}
+            style={styles.card}
+          >
+            <View
               style={[
-                styles.chip,
+                styles.preview,
                 {
-                  borderColor: colors.outline,
-                  backgroundColor: active ? colors.primary : colors.surface,
+                  backgroundColor: palette.surface,
+                  borderColor: selected
+                    ? colors.primary
+                    : colors.surfaceVariant,
                 },
               ]}
             >
-              <Text
+              <View
+                style={[styles.line, { backgroundColor: palette.onSurface }]}
+              />
+              <View
                 style={[
-                  styles.chipText,
-                  { color: active ? colors.onPrimary : colors.onSurface },
+                  styles.hero,
+                  { backgroundColor: palette.surfaceVariant },
                 ]}
+              />
+              <View
+                style={[styles.line, { backgroundColor: palette.outline }]}
+              />
+              <View
+                style={[styles.badge, { backgroundColor: palette.primary }]}
               >
-                {item.toUpperCase()}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <FlatList
-        data={sections}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <View style={[styles.row, { borderBottomColor: colors.outline }]}>
-            <Text style={[styles.title, { color: colors.onSurface }]}>
-              {item.title}
-            </Text>
+                {selected ? (
+                  <Check size={15} color={palette.onPrimary} />
+                ) : null}
+              </View>
+            </View>
             <Text
-              style={[styles.description, { color: colors.onSurfaceVariant }]}
+              style={[
+                styles.caption,
+                { color: selected ? colors.primary : colors.onSurface },
+              ]}
             >
-              {item.description}
+              {t('mode_' + item)}
             </Text>
-          </View>
-        )}
-      />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
-
+export function SettingsScreen() {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { keyValueStore: store } = useServices();
+  const [query, setQuery] = useState('');
+  const [numbers, setNumbers] = useState(
+    () => store.getBoolean('reader.numbers') ?? true,
+  );
+  const saver = useReaderStore(s => s.settings.dataSaver);
+  const sections = [
+    {
+      icon: Palette,
+      title: 'appearance',
+      description: 'theme_help',
+      body: <ThemeCards />,
+    },
+    {
+      icon: Folder,
+      title: 'library',
+      description: 'categories',
+      action: () => navigation.navigate('Categories'),
+    },
+    {
+      icon: BookOpen,
+      title: 'reader',
+      description: 'reading_mode',
+      body: <ReaderModes />,
+    },
+    {
+      icon: Settings2,
+      title: 'show_page_number',
+      control: (
+        <Switch
+          accessibilityLabel={t('show_page_number')}
+          value={numbers}
+          onValueChange={v => {
+            store.setBoolean('reader.numbers', v);
+            setNumbers(v);
+          }}
+        />
+      ),
+    },
+    {
+      icon: CloudDownload,
+      title: 'data_saver',
+      description: 'saver_help',
+      control: (
+        <Switch
+          accessibilityLabel={t('data_saver')}
+          value={saver}
+          onValueChange={v => {
+            store.setBoolean('reader.saver', v);
+            useReaderStore.getState().updateSettings({ dataSaver: v });
+          }}
+        />
+      ),
+    },
+    {
+      icon: ChartNoAxesColumn,
+      title: 'tracking',
+      description: 'tracking_help',
+    },
+    { icon: Info, title: 'about', description: 'app_name' },
+  ].filter(s =>
+    (t(s.title) + ' ' + (s.description ? t(s.description) : ''))
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  );
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={{ backgroundColor: colors.surface }}
+      contentContainerStyle={styles.content}
+    >
+      <SearchBar
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t('search_settings')}
+      />
+      {sections.map(
+        ({ title, description, icon: Icon, body, action, control }) => (
+          <View
+            key={title}
+            style={[
+              styles.section,
+              { borderBottomColor: colors.surfaceVariant },
+            ]}
+          >
+            <Pressable
+              disabled={!action}
+              accessibilityRole={action ? 'button' : undefined}
+              onPress={action}
+              style={styles.row}
+            >
+              <Icon size={23} color={colors.primary} />
+              <View style={styles.copy}>
+                <Text style={[styles.title, { color: colors.onSurface }]}>
+                  {t(title)}
+                </Text>
+                {description ? (
+                  <Text
+                    style={[
+                      styles.description,
+                      { color: colors.onSurfaceVariant },
+                    ]}
+                  >
+                    {t(description)}
+                    {title === 'about' ? ' · ' + version : ''}
+                  </Text>
+                ) : null}
+              </View>
+              {action ? (
+                <ChevronRight color={colors.onSurfaceVariant} size={20} />
+              ) : null}
+            </Pressable>
+            {control ? <View style={styles.switch}>{control}</View> : null}
+            {body}
+          </View>
+        ),
+      )}
+      {!sections.length ? (
+        <Text style={[styles.caption, { color: colors.onSurface }]}>
+          {t('no_results_found')}
+        </Text>
+      ) : null}
+    </ScrollView>
+  );
+}
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  content: {
+    paddingBottom: Size.huge,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
-  search: {
-    margin: Size.medium,
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.smedium,
-    paddingVertical: Size.small,
-    fontSize: 14,
-  },
-  themeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    paddingHorizontal: Size.medium,
-    paddingBottom: Size.small,
-    gap: Size.small,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: Size.small,
-    paddingHorizontal: Size.small,
-    paddingVertical: Size.extraSmall,
-  },
-  chipText: {
-    fontSize: 11,
-    fontWeight: '700',
+  section: {
+    padding: Size.medium,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: Size.medium,
   },
   row: {
-    paddingHorizontal: Size.medium,
-    paddingVertical: Size.smedium,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Size.medium,
+    minHeight: 40,
   },
-  title: {
-    fontSize: 15,
-    fontWeight: '600',
+  copy: { flex: 1 },
+  switch: { position: 'absolute', right: Size.medium, top: Size.medium },
+  title: { fontSize: 16, fontWeight: '500' },
+  description: { fontSize: 13, marginTop: 3, lineHeight: 18 },
+  cards: { flexDirection: 'row', gap: Size.small },
+  card: { flex: 1, gap: Size.small },
+  caption: { fontSize: 12, textAlign: 'center', fontWeight: '500' },
+  preview: {
+    height: 110,
+    borderWidth: 2,
+    borderRadius: Size.smedium,
+    padding: Size.small,
+    gap: Size.small,
   },
-  description: {
-    fontSize: 12,
-    marginTop: Size.tiny,
+  line: { height: 4, borderRadius: 2, width: '70%' },
+  hero: { flex: 1, borderRadius: Size.extraSmall },
+  badge: {
+    height: 20,
+    width: 20,
+    borderRadius: 10,
+    alignSelf: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
