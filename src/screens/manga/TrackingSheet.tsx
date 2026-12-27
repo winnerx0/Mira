@@ -1,4 +1,5 @@
-import { ANI_LIST_TOKEN, aniListRequest } from '../../data/trackers/aniList';
+import { getAniListToken } from '../../data/trackers/aniListAuth';
+import { aniListRequest } from '../../data/trackers/aniList';
 import React, { useState } from 'react';
 import {
   Button,
@@ -40,7 +41,8 @@ export function TrackingSheet({
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
-  const { keyValueStore: store, secureStore } = useServices();
+  const services = useServices();
+  const store = services.keyValueStore;
   const key = 'tracking.' + id + '.';
   const [status, setStatus] = useState(() => store.getString(key + 'status'));
   const [progress, setProgress] = useState(
@@ -54,9 +56,8 @@ export function TrackingSheet({
     if (!aniListId || !status) return;
     setSyncState('sending');
     try {
-      const credentials = await secureStore.getSecret(ANI_LIST_TOKEN);
-      if (credentials.isErr() || !credentials.value)
-        throw new Error('AniList account missing');
+      const token = await getAniListToken(services);
+      if (!token) throw new Error('AniList account missing');
       const statusesByName: Record<string, string> = {
         reading: 'CURRENT',
         plan_to_read: 'PLANNING',
@@ -72,7 +73,7 @@ export function TrackingSheet({
           progress,
           score: score * 20,
         },
-        { token: credentials.value },
+        { token },
       );
       setSyncState('done');
     } catch {

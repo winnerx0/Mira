@@ -1,9 +1,12 @@
+import { formatDisplayDate } from '../../i18n/displayDate';
+import { ActionSheet } from '../../components/ActionSheet';
 import { RemoveLibrarySheet } from '../../components/RemoveLibrarySheet';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -38,7 +41,10 @@ import { Size } from '../../theme/tokens';
 import { useRecents } from '../feed/recents';
 import { MangaHeader } from './MangaHeader';
 import { TrackingSheet } from './TrackingSheet';
+import { ChapterMenu, type ChapterSelection } from './ChapterMenu';
 import {
+  chapterSources,
+  previousChapters,
   selectChapters,
   quickReadChapter,
   type ChapterFilter,
@@ -48,7 +54,7 @@ import { useMangaDetailStore } from './mangaStore';
 type Props = NativeStackScreenProps<RootStackParamList, 'MangaDetail'>;
 export function MangaDetailScreen({ route, navigation }: Props) {
   const { mangaId } = route.params;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const { top, bottom, left, right } = useSafeAreaInsets();
@@ -58,6 +64,7 @@ export function MangaDetailScreen({ route, navigation }: Props) {
   const [ascending, setAscending] = useState(false);
   const [filter, setFilter] = useState<ChapterFilter>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selection, setSelection] = useState<ChapterSelection>();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(false);
@@ -90,20 +97,51 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     saveError,
     isFavorite,
     isLoading,
+    refreshing,
+    refreshFailed,
     error,
     chaptersFailed,
     loadManga,
     toggleFavorite,
     toggleChapterRead,
+    setChaptersRead,
   } = useMangaDetailStore();
+  const [blocked, setBlocked] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const sources = new Set(chapters.flatMap(chapterSources));
+    setBlocked(
+      new Set(
+        [...sources].filter(name =>
+          keyValueStore.getBoolean('scanlator.blocked.' + name),
+        ),
+      ),
+    );
+  }, [chapters, keyValueStore]);
+  function blockSource(name: string, block: boolean) {
+    keyValueStore.setBoolean('scanlator.blocked.' + name, block);
+    const next = new Set(blocked);
+    if (block) next.add(name);
+    else next.delete(name);
+    setBlocked(next);
+    setSelection(undefined);
+  }
+  const available = useMemo(
+    () =>
+      blocked.size
+        ? chapters.filter(
+            chapter => !chapterSources(chapter).some(name => blocked.has(name)),
+          )
+        : chapters,
+    [chapters, blocked],
+  );
   const read = useMemo(() => new Set(readChapterIds), [readChapterIds]);
   const visible = useMemo(
-    () => selectChapters(chapters, read, filter, query, ascending),
-    [chapters, read, filter, query, ascending],
+    () => selectChapters(available, read, filter, query, ascending),
+    [available, read, filter, query, ascending],
   );
   const quick = useMemo(
-    () => quickReadChapter(chapters, read),
-    [chapters, read],
+    () => quickReadChapter(available, read),
+    [available, read],
   );
   const reload = React.useCallback(() => {
     loadManga(
@@ -115,6 +153,24 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     );
   }, [mangaDexClient, mangaId, mangaRepository, keyValueStore, loadManga]);
   useEffect(reload, [reload]);
+  const refresh = () =>
+    loadManga(
+      mangaDexClient,
+      mangaId,
+      mangaRepository,
+      undefined,
+      keyValueStore,
+      true,
+    );
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={refresh}
+      progressViewOffset={top + 56}
+      tintColor={colors.primary}
+      colors={[colors.primary]}
+    />
+  );
   useEffect(() => {
     if (manga?.id === mangaId && !chaptersFailed)
       useRecents.getState().addChapters(manga, chapters);
@@ -159,9 +215,7 @@ export function MangaDetailScreen({ route, navigation }: Props) {
         if (quick) open(quick.chapter);
       }}
       onFavorite={() =>
-        isFavorite
-          ? setRemoving(true)
-          : toggleFavorite(mangaRepository, keyValueStore)
+        isFavorite ? setRemoving(true) : toggleFavorite(mangaRepository)
       }
       onTrack={() => setTracking(true)}
     />
@@ -201,39 +255,11 @@ export function MangaDetailScreen({ route, navigation }: Props) {
             styles.icon,
             filter !== 'all' && { backgroundColor: colors.surfaceVariant },
           ]}
-          onPress={() => setFiltersOpen(!filtersOpen)}
+          onPress={() => setFiltersOpen(true)}
         >
           <ListFilter size={22} color={colors.primary} />
         </Pressable>
       </View>
-      {filtersOpen ? (
-        <View style={styles.filters}>
-          {(['all', 'unread', 'read'] as const).map(option => (
-            <Pressable
-              key={option}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: option === filter }}
-              onPress={() => setFilter(option)}
-              style={[
-                styles.pill,
-                {
-                  backgroundColor:
-                    option === filter ? colors.primary : colors.surfaceVariant,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color:
-                    option === filter ? colors.onPrimary : colors.onSurface,
-                }}
-              >
-                {t(option)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
   const toolbar = (
@@ -305,13 +331,97 @@ export function MangaDetailScreen({ route, navigation }: Props) {
           },
         ]}
       >
+        {selection && active ? (
+          <ChapterMenu
+            selection={selection}
+            onClose={() => setSelection(undefined)}
+            onBlock={name => blockSource(name, true)}
+            onMarkPrevious={value => {
+              const previous = previousChapters(
+                visible,
+                selection.chapter.id,
+                ascending,
+              );
+              setChaptersRead(
+                previous.map(chapter => chapter.id),
+                value,
+                keyValueStore,
+              );
+              setSelection(undefined);
+            }}
+          />
+        ) : null}
+        {filtersOpen ? (
+          <ActionSheet onClose={() => setFiltersOpen(false)}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.sheetTitle, { color: colors.onSurface }]}
+            >
+              {t('filter_chapters')}
+            </Text>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.filters}
+            >
+              {(['all', 'unread', 'read'] as const).map(option => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: option === filter }}
+                  onPress={() => {
+                    setFilter(option);
+                    setFiltersOpen(false);
+                  }}
+                  style={[
+                    styles.pill,
+                    {
+                      backgroundColor:
+                        option === filter
+                          ? colors.primary
+                          : colors.surfaceVariant,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color:
+                        option === filter ? colors.onPrimary : colors.onSurface,
+                    }}
+                  >
+                    {t(option)}
+                  </Text>
+                </Pressable>
+              ))}
+              {[...blocked].map(name => (
+                <Pressable
+                  key={name}
+                  accessibilityRole="button"
+                  style={styles.pill}
+                  onPress={() => blockSource(name, false)}
+                >
+                  <Text style={{ color: colors.primary }}>
+                    {t('unblock_scanlator_named', { name })}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityRole="button"
+                style={styles.pill}
+                onPress={() => setFiltersOpen(false)}
+              >
+                <Text style={{ color: colors.primary }}>{t('cancel')}</Text>
+              </Pressable>
+            </ScrollView>
+          </ActionSheet>
+        ) : null}
         {removing && active ? (
           <RemoveLibrarySheet
             title={active.title}
+            coverUrl={cover || active.coverUrl}
             onClose={() => setRemoving(false)}
             onRemove={() => {
               setRemoving(false);
-              toggleFavorite(mangaRepository, keyValueStore);
+              toggleFavorite(mangaRepository);
             }}
           />
         ) : null}
@@ -335,6 +445,9 @@ export function MangaDetailScreen({ route, navigation }: Props) {
               </View>
             ) : wide ? (
               <ScrollView
+                refreshControl={refreshControl}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator={false}
                 onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
                 scrollEventThrottle={32}
                 contentContainerStyle={{ paddingBottom: bottom }}
@@ -360,6 +473,9 @@ export function MangaDetailScreen({ route, navigation }: Props) {
           >
             {wide || searching ? controls : null}
             <FlatList
+              refreshControl={refreshControl}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
               ref={list}
               keyboardShouldPersistTaps="handled"
               data={visible}
@@ -372,18 +488,31 @@ export function MangaDetailScreen({ route, navigation }: Props) {
               scrollEventThrottle={32}
               contentContainerStyle={{ paddingBottom: bottom + Size.large }}
               ListHeaderComponent={
-                wide || searching ? undefined : (
-                  <>
-                    {header}
-                    {controls}
-                  </>
-                )
+                <>
+                  {refreshFailed && !chaptersFailed ? (
+                    <View
+                      style={!wide && !searching && { paddingTop: top + 56 }}
+                    >
+                      <ErrorBanner
+                        message={t('manga_refresh_failed')}
+                        onRetry={refresh}
+                        retryLabel={t('retry')}
+                      />
+                    </View>
+                  ) : null}
+                  {wide || searching ? null : (
+                    <>
+                      {header}
+                      {controls}
+                    </>
+                  )}
+                </>
               }
               ListEmptyComponent={
                 chaptersFailed ? (
                   <ErrorBanner
                     message={t('chapter_list_error')}
-                    onRetry={reload}
+                    onRetry={refresh}
                   />
                 ) : (
                   <EmptyState
@@ -413,6 +542,14 @@ export function MangaDetailScreen({ route, navigation }: Props) {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => open(item)}
+                      accessibilityHint={t('chapter_menu_hint')}
+                      onLongPress={({ nativeEvent }) =>
+                        setSelection({
+                          chapter: item,
+                          x: nativeEvent.pageX,
+                          y: nativeEvent.pageY,
+                        })
+                      }
                       style={styles.chapterBody}
                     >
                       <Text
@@ -437,7 +574,7 @@ export function MangaDetailScreen({ route, navigation }: Props) {
                       >
                         {[
                           Number.isFinite(date)
-                            ? new Date(date).toLocaleDateString()
+                            ? formatDisplayDate(date, i18n.language, t)
                             : null,
                           item.scanlator,
                         ]
@@ -497,17 +634,14 @@ const styles = StyleSheet.create({
     paddingRight: Size.smedium,
   },
   count: { fontSize: 18, fontWeight: '600', flex: 1 },
-  filters: {
-    flexDirection: 'row',
-    gap: Size.small,
-    paddingHorizontal: Size.medium,
-    paddingVertical: Size.small,
-  },
+  sheetTitle: { fontSize: 22 },
+  filters: { gap: Size.small },
   pill: {
     alignItems: 'center',
-    flex: 1,
-    paddingVertical: Size.smedium,
-    borderRadius: Size.large,
+    justifyContent: 'center',
+    minHeight: Size.huge,
+    padding: Size.small,
+    borderRadius: Size.small,
   },
   firstChapter: { borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   lastChapter: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },

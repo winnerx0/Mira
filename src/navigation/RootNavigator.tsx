@@ -102,9 +102,12 @@ const tabIcons = {
 function MainTabs() {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isTablet = width >= TABLET_BREAKPOINT_WIDTH;
+
+  const barBottom = bottom + 8;
+  const barHeight = 64;
 
   return (
     <Tab.Navigator
@@ -119,16 +122,32 @@ function MainTabs() {
         headerTintColor: colors.onSurface,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
-        sceneStyle: isTablet ? { paddingLeft: 80 } : undefined,
+        sceneStyle: isTablet
+          ? { paddingLeft: 80 }
+          : {
+              paddingBottom: barHeight + barBottom + 6,
+              backgroundColor: colors.surface,
+            },
         tabBarStyle: isTablet
           ? { display: 'none' }
           : {
               backgroundColor: colors.surface,
-              borderTopWidth: 0,
-              elevation: 0,
-              height: 68 + bottom,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              position: 'absolute',
+              left: left + 16,
+              right: right + 16,
+              bottom: barBottom,
+              height: barHeight,
+              borderRadius: barHeight / 2,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.outline,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 3 },
+              shadowOpacity: 0.18,
+              shadowRadius: 6,
+              elevation: 5,
               paddingTop: 6,
-              paddingBottom: bottom + 4,
+              paddingBottom: 6,
             },
       })}
       tabBar={isTablet ? renderSideRail : undefined}

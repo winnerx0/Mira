@@ -57,6 +57,13 @@ export function createMemoryMangaRepository(): MangaRepository {
     },
     getFavorites: async () =>
       ok([...rows.values()].filter(row => row.favorite)),
+    updateMetadata: async (url, metadata) => {
+      for (const [id, row] of rows) {
+        if (row.url === url)
+          rows.set(id, { ...row, ...metadata, initialized: true });
+      }
+      return ok(undefined);
+    },
     insert: async input => {
       const id = nextId++;
       rows.set(id, {

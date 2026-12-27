@@ -14,17 +14,9 @@ export interface MergedSourceDescriptor {
 }
 
 /**
- * Registry of all 9 shipped merged sources in Neko.
+ * Registry of supported manga sources.
  */
 export const MERGED_SOURCES: readonly MergedSourceDescriptor[] = [
-  {
-    type: MergeType.Komga,
-    name: MERGE_TYPES[MergeType.Komga].scanlatorName,
-    baseUrl: MERGE_TYPES[MergeType.Komga].baseUrl,
-    multiMerge: true,
-    requiresNativeDescrambler: false,
-    requiresWebViewWaf: false,
-  },
   {
     type: MergeType.Toonily,
     name: MERGE_TYPES[MergeType.Toonily].scanlatorName,
@@ -38,14 +30,6 @@ export const MERGED_SOURCES: readonly MergedSourceDescriptor[] = [
     name: MERGE_TYPES[MergeType.WeebCentral].scanlatorName,
     baseUrl: MERGE_TYPES[MergeType.WeebCentral].baseUrl,
     multiMerge: false,
-    requiresNativeDescrambler: false,
-    requiresWebViewWaf: false,
-  },
-  {
-    type: MergeType.Suwayomi,
-    name: MERGE_TYPES[MergeType.Suwayomi].scanlatorName,
-    baseUrl: MERGE_TYPES[MergeType.Suwayomi].baseUrl,
-    multiMerge: true,
     requiresNativeDescrambler: false,
     requiresWebViewWaf: false,
   },

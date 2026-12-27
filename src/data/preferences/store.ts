@@ -4,6 +4,7 @@ import { createAppError, type AppError } from '../../core/result';
 import { PreferenceKeys } from './keys';
 
 export interface KeyValueStore {
+  getAllKeys(): readonly string[];
   getString(key: string): string | undefined;
   setString(key: string, value: string): void;
   getNumber(key: string): number | undefined;
@@ -25,6 +26,9 @@ export function createMemoryKeyValueStore(): KeyValueStore {
   const booleans = new Map<string, boolean>();
 
   return {
+    getAllKeys: () => [
+      ...new Set([...strings.keys(), ...numbers.keys(), ...booleans.keys()]),
+    ],
     getString: key => strings.get(key),
     setString: (key, value) => {
       strings.set(key, value);
@@ -70,6 +74,7 @@ export function createMemorySecureStore(): SecureStore {
 export function createMmkvStore(id: string = 'neko-prefs'): KeyValueStore {
   const mmkvModule = require('react-native-mmkv') as {
     createMMKV?: (config: { id: string }) => {
+      getAllKeys: () => string[];
       getString: (key: string) => string | undefined;
       getNumber: (key: string) => number | undefined;
       getBoolean: (key: string) => boolean | undefined;
@@ -85,6 +90,7 @@ export function createMmkvStore(id: string = 'neko-prefs'): KeyValueStore {
 
   const mmkv = mmkvModule.createMMKV({ id });
   return {
+    getAllKeys: () => mmkv.getAllKeys(),
     getString: key => mmkv.getString(key),
     setString: (key, value) => mmkv.set(key, value),
     getNumber: key => mmkv.getNumber(key),

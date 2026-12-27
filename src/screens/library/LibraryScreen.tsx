@@ -33,7 +33,8 @@ export function LibraryScreen() {
   const { width } = useWindowDimensions();
   const columns = getGridColumns(width);
   const [removing, setRemoving] = useState<MangaRecord>();
-  const { mangaRepository, categoryRepository, keyValueStore } = useServices();
+  const services = useServices();
+  const { mangaRepository, categoryRepository, keyValueStore } = services;
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -43,6 +44,10 @@ export function LibraryScreen() {
   const searchQuery = useLibraryStore(state => state.searchQuery);
   const sortMode = useLibraryStore(state => state.sortMode);
   const isLoading = useLibraryStore(state => state.isLoading);
+  const refreshing = useLibraryStore(state => state.refreshing);
+  const failedUpdates = useLibraryStore(state => state.failedUpdates);
+  const refreshLibrary = useLibraryStore(state => state.refreshLibrary);
+  const updateAll = () => refreshLibrary(services);
   const error = useLibraryStore(state => state.error);
   const setSearchQuery = useLibraryStore(state => state.setSearchQuery);
   const setSelectedCategoryId = useLibraryStore(
@@ -57,6 +62,16 @@ export function LibraryScreen() {
 
   useFocusEffect(refresh);
 
+  function getCoverUrl(item: MangaRecord) {
+    return (
+      keyValueStore.getString(
+        'manga.cover.' + item.url.replace('/title/', ''),
+      ) ||
+      item.userCover ||
+      item.thumbnailUrl
+    );
+  }
+
   const visibleItems = useMemo(
     () =>
       filterAndSortLibrary(items, searchQuery, sortMode, selectedCategoryId),
@@ -68,6 +83,7 @@ export function LibraryScreen() {
       {removing ? (
         <RemoveLibrarySheet
           title={removing.userTitle || removing.title}
+          coverUrl={getCoverUrl(removing)}
           onClose={() => setRemoving(undefined)}
           onRemove={async () => {
             setRemoving(undefined);
@@ -168,41 +184,44 @@ export function LibraryScreen() {
         </View>
       ) : null}
 
-      {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
+      {error ? (
+        <ErrorBanner message={error} onRetry={updateAll} />
+      ) : failedUpdates ? (
+        <ErrorBanner
+          message={t('library_refresh_failed', { count: failedUpdates })}
+          onRetry={updateAll}
+          retryLabel={t('retry')}
+        />
+      ) : null}
 
       {isLoading && !items.length ? (
         <LoadingView />
-      ) : visibleItems.length === 0 ? (
-        <EmptyState
-          title={
-            items.length
-              ? t('no_results_found')
-              : t('library_is_empty', {
-                  defaultValue: 'Your library is empty',
-                })
-          }
-          subtitle={items.length ? undefined : t('browse_library_hint')}
-        />
       ) : (
         <FlatList
           key={`library-grid-${columns}`}
           data={visibleItems}
           numColumns={columns}
-          refreshing={isLoading}
-          onRefresh={refresh}
+          refreshing={refreshing}
+          onRefresh={updateAll}
+          ListEmptyComponent={
+            <EmptyState
+              title={
+                items.length
+                  ? t('no_results_found')
+                  : t('library_is_empty', {
+                      defaultValue: 'Your library is empty',
+                    })
+              }
+              subtitle={items.length ? undefined : t('browse_library_hint')}
+            />
+          }
           keyExtractor={item => String(item.id)}
           contentContainerStyle={styles.grid}
           renderItem={({ item }) => (
             <View style={[styles.cell, { width: `${100 / columns}%` }]}>
               <MangaCard
                 title={item.userTitle || item.title}
-                coverUrl={
-                  keyValueStore.getString(
-                    'manga.cover.' + item.url.replace('/title/', ''),
-                  ) ||
-                  item.userCover ||
-                  item.thumbnailUrl
-                }
+                coverUrl={getCoverUrl(item)}
                 onLongPress={() => setRemoving(item)}
                 onPress={() =>
                   navigation.navigate('MangaDetail', {
@@ -249,6 +268,7 @@ const styles = StyleSheet.create({
   },
   cell: { flexDirection: 'row' },
   grid: {
+    flexGrow: 1,
     paddingHorizontal: Size.small,
   },
 });

@@ -2,6 +2,24 @@ import type { ChapterSummary } from '../../data/network/mangadex/mappers';
 
 export type ChapterFilter = 'all' | 'read' | 'unread';
 
+export function chapterSources(chapter: ChapterSummary) {
+  const names =
+    chapter.scanlatorNames ??
+    (chapter.scanlator === 'No Group' ? [] : chapter.scanlator.split(', '));
+  if (!names.length) return chapter.uploader ? ['@' + chapter.uploader] : [];
+  return names.map(name => (name === chapter.uploader ? '@' + name : name));
+}
+
+export function previousChapters(
+  visible: readonly ChapterSummary[],
+  id: string,
+  ascending: boolean,
+) {
+  const index = visible.findIndex(chapter => chapter.id === id);
+  if (index < 0) return [];
+  return ascending ? visible.slice(0, index) : visible.slice(index + 1);
+}
+
 export function selectChapters(
   chapters: readonly ChapterSummary[],
   read: ReadonlySet<string>,

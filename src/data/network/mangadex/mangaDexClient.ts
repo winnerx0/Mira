@@ -204,6 +204,7 @@ export function createMangaDexClient(
 
     viewManga: (id, signal) =>
       httpClient.getJson<MangaDto>(`${MdConstants.api.manga}/${id}`, {
+        headers: noCacheHeaders,
         query: {
           'includes[]': [
             MdConstants.types.coverArt,

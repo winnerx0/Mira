@@ -32,7 +32,7 @@ export function MangaCard({
       <View style={styles.imageWrapper}>
         {coverUrl ? (
           <Image
-            source={{ uri: coverUrl }}
+            source={{ uri: coverUrl, cache: 'force-cache' }}
             resizeMode="cover"
             style={styles.cover}
           />

@@ -91,7 +91,10 @@ export function CoverGallery({
               },
             ]}
           >
-            <Image source={{ uri: item.url }} style={styles.cover} />
+            <Image
+              source={{ uri: item.url, cache: 'force-cache' }}
+              style={styles.cover}
+            />
             <Text style={{ color: colors.onSurface }}>{item.label}</Text>
           </Pressable>
         )}

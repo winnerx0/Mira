@@ -6,21 +6,24 @@ import { Size } from '../theme/tokens';
 
 export function ActionSheet({
   children,
+  preview,
   onClose,
 }: {
   children: React.ReactNode;
+  preview?: React.ReactNode;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, !!preview && { paddingTop: top }]}>
         <Pressable
           accessible={false}
           style={StyleSheet.absoluteFill}
           onPress={onClose}
         />
+        {preview}
         <View
           style={[
             styles.sheet,

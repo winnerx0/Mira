@@ -1,10 +1,15 @@
 import React, { useMemo } from 'react';
-import { StatusBar } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { Linking, StatusBar } from 'react-native';
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { I18nextProvider } from 'react-i18next';
 
-import { ServiceProvider } from './src/app/ServiceContext';
+import type { RootStackParamList } from './src/navigation/types';
+import { finishAniListLogin } from './src/data/trackers/aniListAuth';
+import { ServiceProvider, useServices } from './src/app/ServiceContext';
 import { openServices } from './src/core/production';
 import { ErrorBanner, LoadingView } from './src/components/StateViews';
 import type { ServiceContainer } from './src/core/di';
@@ -14,10 +19,29 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 
 function ThemedNavigation() {
   const { isDark } = useTheme();
+  const services = useServices();
+  const navigation = useNavigationContainerRef<RootStackParamList>();
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => {
+    if (!ready) return;
+    const handle = async (url?: string | null) => {
+      if (!url) return;
+      const login = await finishAniListLogin(services, url);
+      if (login && navigation.isReady())
+        navigation.navigate('TrackingSettings', { login });
+    };
+    const subscription = Linking.addEventListener('url', event =>
+      handle(event.url),
+    );
+    Linking.getInitialURL()
+      .then(handle)
+      .catch(() => undefined);
+    return () => subscription.remove();
+  }, [navigation, ready, services]);
   return (
     <>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <NavigationContainer>
+      <NavigationContainer ref={navigation} onReady={() => setReady(true)}>
         <RootNavigator />
       </NavigationContainer>
     </>

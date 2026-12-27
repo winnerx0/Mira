@@ -1,12 +1,11 @@
 import { readLibraryCache, writeLibraryCache } from './libraryCache';
 import type { KeyValueStore } from '../../data/preferences/store';
 import type { MangaRepository } from '../../data/database/repositories/mangaRepository';
+import { mangaMetadata, refreshManga } from './refreshManga';
 import { create } from 'zustand';
 
 import type { MangaDexClient } from '../../data/network/mangadex/mangaDexClient';
 import {
-  mapChapterDtoToSummary,
-  mapMangaDtoToSummary,
   type ChapterSummary,
   type MangaSummary,
 } from '../../data/network/mangadex/mappers';
@@ -20,6 +19,8 @@ export interface MangaDetailState {
   readonly saveError: string | null;
   readonly isFavorite: boolean;
   readonly isLoading: boolean;
+  readonly refreshing: boolean;
+  readonly refreshFailed: boolean;
   readonly error: string | null;
   loadManga(
     client: MangaDexClient,
@@ -27,12 +28,15 @@ export interface MangaDetailState {
     repository: MangaRepository,
     languages?: readonly string[],
     storage?: KeyValueStore,
+    refresh?: boolean,
   ): Promise<void>;
-  toggleFavorite(
-    repository: MangaRepository,
-    storage?: KeyValueStore,
-  ): Promise<void>;
+  toggleFavorite(repository: MangaRepository): Promise<void>;
   toggleChapterRead(chapterId: string, storage?: KeyValueStore): void;
+  setChaptersRead(
+    ids: readonly string[],
+    read: boolean,
+    storage?: KeyValueStore,
+  ): void;
 }
 
 export function createMangaDetailStore() {
@@ -46,68 +50,99 @@ export function createMangaDetailStore() {
     saving: false,
     saveError: null,
     isLoading: false,
+    refreshing: false,
+    refreshFailed: false,
     error: null,
 
-    async loadManga(client, mangaId, repository, languages = ['en'], storage) {
+    async loadManga(
+      client,
+      mangaId,
+      repository,
+      languages = ['en'],
+      storage,
+      refresh = false,
+    ) {
+      const keepVisible = refresh && get().manga?.id === mangaId;
+      if (keepVisible && get().refreshing) return;
       const current = ++request;
-      set({
-        isLoading: true,
-        error: null,
-        manga: null,
-        chapters: [],
-        saveError: null,
-        isFavorite: false,
-      });
-      const local = await repository.getByUrl('/title/' + mangaId);
-      if (current !== request) return;
-      if (local.isErr()) {
-        set({ isLoading: false, error: local.error.message });
-        return;
-      }
-      const favorite = local.value?.favorite ?? false;
-      const cached = favorite ? readLibraryCache(storage, mangaId) : undefined;
       const read = (chapters: readonly ChapterSummary[]) =>
         storage
           ? chapters
               .filter(ch => storage.getBoolean('chapter.read.' + ch.id))
               .map(ch => ch.id)
           : get().readChapterIds;
-      if (cached)
+      if (keepVisible) {
+        set({ refreshing: true, refreshFailed: false });
+      } else {
         set({
-          ...cached,
-          isFavorite: true,
-          isLoading: false,
+          isLoading: true,
+          refreshing: false,
+          refreshFailed: false,
+          error: null,
+          manga: null,
+          chapters: [],
+          saveError: null,
+          isFavorite: false,
           chaptersFailed: false,
-          readChapterIds: read(cached.chapters),
         });
-      const [mangaRes, chaptersRes] = await Promise.all([
-        client.viewManga(mangaId),
-        client.viewChapters(mangaId, languages, { includeUnavailable: false }),
-      ]);
+        const local = await repository.getByUrl('/title/' + mangaId);
+        if (current !== request) return;
+        if (local.isErr()) {
+          set({ isLoading: false, error: local.error.message });
+          return;
+        }
+        const cached = readLibraryCache(storage, mangaId);
+        set({ isFavorite: local.value?.favorite ?? false });
+        if (cached)
+          set({
+            manga: cached.manga,
+            chapters: cached.chapters,
+            isLoading: false,
+            chaptersFailed: cached.chaptersIncomplete ?? false,
+            readChapterIds: read(cached.chapters),
+          });
+      }
+      const result = await refreshManga(
+        client,
+        mangaId,
+        repository,
+        storage,
+        languages,
+      );
       if (current !== request) return;
-      if (mangaRes.isErr()) {
-        if (!cached) set({ isLoading: false, error: mangaRes.error.message });
+      if (result.isErr()) {
+        set({
+          isLoading: false,
+          refreshing: false,
+          refreshFailed: keepVisible,
+          error: get().manga ? null : result.error.message,
+        });
         return;
       }
-      const manga = mapMangaDtoToSummary(mangaRes.value.data, '512');
-      const chapters = chaptersRes.isOk()
-        ? chaptersRes.value.data.map(mapChapterDtoToSummary)
-        : cached?.chapters ?? [];
-      const isFavorite = cached ? get().isFavorite : favorite;
-      if (isFavorite && chaptersRes.isOk())
-        writeLibraryCache(storage, manga, chapters);
+      const { manga, chapters } = result.value;
+      if (chapters.isErr()) {
+        if (!get().manga) {
+          writeLibraryCache(storage, manga, [], true);
+          set({ manga, chaptersFailed: true, readChapterIds: [] });
+        }
+        set({
+          isLoading: false,
+          refreshing: false,
+          refreshFailed: keepVisible,
+        });
+        return;
+      }
       set({
         manga,
-        chapters,
-        isFavorite,
+        chapters: chapters.value,
         isLoading: false,
-        error: null,
-        chaptersFailed: chaptersRes.isErr() && !cached,
-        readChapterIds: read(chapters),
+        refreshing: false,
+        chaptersFailed: false,
+        readChapterIds: read(chapters.value),
       });
     },
 
-    async toggleFavorite(repository, storage) {
+    async toggleFavorite(repository) {
       const { manga, saving } = get();
       if (!manga || saving) return;
       set({ saving: true, saveError: null });
@@ -127,24 +162,11 @@ export function createMangaDetailStore() {
           : await repository.insert({
               source: 1,
               url: manga.url,
-              title: manga.title,
-              author: manga.authors.join(', '),
-              artist: manga.artists.join(', '),
-              description: manga.description,
-              thumbnailUrl: manga.coverUrl,
+              ...mangaMetadata(manga),
               favorite: true,
               dateAdded: Date.now(),
               initialized: true,
             });
-        if (result.isOk()) {
-          if (favorite)
-            writeLibraryCache(
-              storage,
-              manga,
-              get().manga?.id === manga.id ? get().chapters : [],
-            );
-          else storage?.delete('library.cache.' + manga.id);
-        }
         if (get().manga?.id !== manga.id) return;
         if (result.isErr()) set({ saveError: result.error.message });
         else set({ isFavorite: favorite });
@@ -154,15 +176,21 @@ export function createMangaDetailStore() {
     },
 
     toggleChapterRead: (chapterId, storage) => {
-      const current = get().readChapterIds;
-      const next = current.includes(chapterId)
-        ? current.filter(id => id !== chapterId)
-        : [...current, chapterId];
-      storage?.setBoolean(
-        'chapter.read.' + chapterId,
-        next.includes(chapterId),
+      get().setChaptersRead(
+        [chapterId],
+        !get().readChapterIds.includes(chapterId),
+        storage,
       );
-      set({ readChapterIds: next });
+    },
+    setChaptersRead(ids, read, storage) {
+      const next = new Set(get().readChapterIds);
+      for (const id of ids) {
+        if (next.has(id) === read) continue;
+        storage?.setBoolean('chapter.read.' + id, read);
+        if (read) next.add(id);
+        else next.delete(id);
+      }
+      set({ readChapterIds: [...next] });
     },
   }));
 }
