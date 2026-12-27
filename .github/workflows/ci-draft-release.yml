@@ -154,23 +154,36 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          set -e
-          chmod +x ./.github/scripts/generate_changelog.sh
-          current_sha=$(git rev-parse --short HEAD)
-          echo "CURRENT_SHA=$current_sha" >> "$GITHUB_ENV"
-          prev_release_sha=$(git rev-list -n 1 "${{ steps.last_release.outputs.release }}")
-          echo "The previous release SHA is: -->$prev_release_sha<--"
-          echo "The current SHA is: -->$current_sha<--"
-          echo "Url to compare: https://api.github.com/repos/${GITHUB_REPOSITORY}/compare/$prev_release_sha...$current_sha"
+       - name: Generate Custom Changelog
+  id: custom_changelog
+  env:
+    GITHUB_TOKEN: ${{ github.token }}
+    GITHUB_REPOSITORY: ${{ github.repository }}
+    PREVIOUS_RELEASE: ${{ steps.last_release.outputs.release }}
+  run: |
+    set -e
 
-          CHANGELOG_CONTENT=$(./.github/scripts/generate_changelog.sh "$prev_release_sha" "$current_sha")
+    chmod +x ./.github/scripts/generate_changelog.sh
 
-          {
-            echo 'changelog_body<<EOF'
-            echo "$CHANGELOG_CONTENT"
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+    current_sha=$(git rev-parse HEAD)
+    echo "CURRENT_SHA=$current_sha" >> "$GITHUB_ENV"
 
+    if [ -z "$PREVIOUS_RELEASE" ]; then
+      echo "No previous release found."
+
+      CHANGELOG_CONTENT=$(git log --pretty=format:"- %s (%h)")
+    else
+      prev_release_sha=$(git rev-list -n 1 "$PREVIOUS_RELEASE")
+
+      CHANGELOG_CONTENT=$(./.github/scripts/generate_changelog.sh \
+        "$prev_release_sha" "$current_sha")
+    fi
+
+    {
+      echo 'changelog_body<<EOF'
+      echo "$CHANGELOG_CONTENT"
+      echo 'EOF'
+    } >> "$GITHUB_OUTPUT"
       - name: Update GitHub Draft Release
         uses: ncipollo/release-action@v1
         with:
