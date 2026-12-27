@@ -1,8 +1,9 @@
+import { AniListDetails } from './AniListDetails';
+import { CoverGallery } from './CoverGallery';
 import React, { useState } from 'react';
 import {
   Image,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +16,6 @@ import Check from 'lucide-react-native/icons/check';
 import Plus from 'lucide-react-native/icons/plus';
 import Globe from 'lucide-react-native/icons/globe';
 import Images from 'lucide-react-native/icons/images';
-import X from 'lucide-react-native/icons/x';
 import ChartNoAxesColumn from 'lucide-react-native/icons/chart-no-axes-column';
 import BookOpen from 'lucide-react-native/icons/book-open';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
@@ -29,6 +29,8 @@ import type { quickReadChapter } from './chapters';
 
 interface Props {
   manga: MangaSummary;
+  cover: string;
+  onCover: (url: string) => void;
   wide: boolean;
   favorite: boolean;
   saving: boolean;
@@ -41,6 +43,8 @@ interface Props {
 
 export function MangaHeader({
   manga,
+  cover,
+  onCover,
   wide,
   favorite,
   saving,
@@ -86,9 +90,9 @@ export function MangaHeader({
   ) : null;
   return (
     <View>
-      <View style={[styles.hero, { paddingTop: top + 160 }]}>
+      <View style={[styles.hero, { paddingTop: top + 245 }]}>
         <Image
-          source={{ uri: manga.coverUrl }}
+          source={{ uri: cover }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
         />
@@ -261,33 +265,24 @@ export function MangaHeader({
             ) : null}
           </View>
         ) : null}
+        <AniListDetails
+          key={manga.id}
+          id={manga.aniListId}
+          title={manga.title}
+        />
         {!wide ? quickButton : null}
       </View>
       {artwork ? (
-        <Modal animationType="fade" onRequestClose={() => setArtwork(false)}>
-          <View style={[styles.art, { backgroundColor: colors.surface }]}>
-            <Image
-              source={{ uri: manga.coverUrl }}
-              resizeMode="contain"
-              style={StyleSheet.absoluteFill}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('close')}
-              style={[
-                styles.icon,
-                {
-                  marginTop: top + Size.small,
-                  borderColor: colors.outline,
-                  backgroundColor: colors.surface,
-                },
-              ]}
-              onPress={() => setArtwork(false)}
-            >
-              <X color={colors.onSurface} />
-            </Pressable>
-          </View>
-        </Modal>
+        <CoverGallery
+          id={manga.id}
+          original={manga.coverUrl}
+          selected={cover}
+          onClose={() => setArtwork(false)}
+          onSelect={url => {
+            onCover(url);
+            setArtwork(false);
+          }}
+        />
       ) : null}
     </View>
   );

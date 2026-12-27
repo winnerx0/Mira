@@ -1,5 +1,7 @@
+import { ANI_LIST_TOKEN, aniListRequest } from '../../data/trackers/aniList';
 import React, { useState } from 'react';
 import {
+  Button,
   Modal,
   Pressable,
   ScrollView,
@@ -28,21 +30,55 @@ export function TrackingSheet({
   id,
   title,
   close,
+  aniListId,
 }: {
   id: string;
+  aniListId?: number;
   title: string;
   close: () => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
-  const { keyValueStore: store } = useServices();
+  const { keyValueStore: store, secureStore } = useServices();
   const key = 'tracking.' + id + '.';
   const [status, setStatus] = useState(() => store.getString(key + 'status'));
   const [progress, setProgress] = useState(
     () => store.getNumber(key + 'progress') ?? 0,
   );
   const [score, setScore] = useState(() => store.getNumber(key + 'score') ?? 0);
+  const [syncState, setSyncState] = useState<
+    'idle' | 'sending' | 'done' | 'failed'
+  >('idle');
+  async function sync() {
+    if (!aniListId || !status) return;
+    setSyncState('sending');
+    try {
+      const credentials = await secureStore.getSecret(ANI_LIST_TOKEN);
+      if (credentials.isErr() || !credentials.value)
+        throw new Error('AniList account missing');
+      const statusesByName: Record<string, string> = {
+        reading: 'CURRENT',
+        plan_to_read: 'PLANNING',
+        completed: 'COMPLETED',
+        on_hold: 'PAUSED',
+        dropped: 'DROPPED',
+      };
+      await aniListRequest(
+        'mutation ($id:Int,$status:MediaListStatus,$progress:Int,$score:Int){SaveMediaListEntry(mediaId:$id,status:$status,progress:$progress,scoreRaw:$score){id}}',
+        {
+          id: aniListId,
+          status: statusesByName[status],
+          progress,
+          score: score * 20,
+        },
+        { token: credentials.value },
+      );
+      setSyncState('done');
+    } catch {
+      setSyncState('failed');
+    }
+  }
   function change(value: number) {
     const next = Math.max(0, value);
     store.setNumber(key + 'progress', next);
@@ -156,6 +192,21 @@ export function TrackingSheet({
               </Pressable>
             ))}
           </View>
+          {aniListId && store.getString('anilist.viewer') ? (
+            <Button
+              title={t('anilist_sync')}
+              disabled={!status || syncState === 'sending'}
+              onPress={sync}
+            />
+          ) : null}
+          {syncState === 'done' || syncState === 'failed' ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: colors.onSurface }}
+            >
+              {t(syncState === 'done' ? 'anilist_synced' : 'anilist_error')}
+            </Text>
+          ) : null}
         </ScrollView>
       </View>
     </Modal>

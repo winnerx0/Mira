@@ -16,6 +16,7 @@ export interface MangaSummary {
   readonly contentRating: string;
   readonly authors: readonly string[];
   readonly artists: readonly string[];
+  readonly aniListId?: number;
   readonly year?: number | null;
   readonly lastChapter?: string | null;
   readonly alternateTitles?: readonly string[];
@@ -104,6 +105,7 @@ export function mapMangaDtoToSummary(
     id: dto.id,
     url: `/title/${dto.id}`,
     title,
+    aniListId: Number(dto.attributes.links?.al) || undefined,
     year: dto.attributes.year,
     lastChapter: dto.attributes.lastChapter,
     alternateTitles: [...new Set(alternateTitles)],

@@ -5,7 +5,10 @@ import {
 } from '../data/database/client';
 import { createMangaRepository } from '../data/database/repositories/mangaRepository';
 import { createCategoryRepository } from '../data/database/repositories/categoryRepository';
-import { createMmkvStore } from '../data/preferences/store';
+import {
+  createKeychainStore,
+  createMmkvStore,
+} from '../data/preferences/store';
 import { createServiceContainer } from './di';
 
 export async function openServices() {
@@ -24,6 +27,7 @@ export async function openServices() {
     });
     return createServiceContainer({
       keyValueStore,
+      secureStore: createKeychainStore(),
       mangaRepository: createMangaRepository(db),
       categoryRepository: createCategoryRepository(db),
     });

@@ -157,6 +157,35 @@ describe('Phase 2 Zustand controller stores', () => {
     expect(store.getState().readChapterIds).toEqual([]);
   });
 
+  test('saved manga details and chapters reopen offline until removed', async () => {
+    const repository = createMemoryMangaRepository();
+    const storage = createMemoryKeyValueStore();
+    const online = createMangaDetailStore();
+    const offline = createMangaDetailStore();
+    const offlineClient = makeFakeClient({
+      viewManga: async () => err(createAppError('network', 'Offline')),
+      viewChapters: async () => err(createAppError('network', 'Offline')),
+    });
+    await online
+      .getState()
+      .loadManga(makeFakeClient(), 'm-1', repository, undefined, storage);
+    await online.getState().toggleFavorite(repository, storage);
+    await offline
+      .getState()
+      .loadManga(offlineClient, 'm-1', repository, undefined, storage);
+    expect(offline.getState().manga?.title).toBe('Sample');
+    expect(offline.getState().chapters.map(chapter => chapter.id)).toEqual([
+      'ch-1',
+    ]);
+    await offline.getState().toggleFavorite(repository, storage);
+    expect(storage.getString('library.cache.m-1')).toBeUndefined();
+    await offline
+      .getState()
+      .loadManga(offlineClient, 'm-1', repository, undefined, storage);
+    expect(offline.getState().manga).toBeNull();
+    expect(offline.getState().error).toBe('Offline');
+  });
+
   test('categoryStore adds, validates, and deletes categories', async () => {
     const repo = createMemoryCategoryRepository();
     const store = createCategoryStore();
