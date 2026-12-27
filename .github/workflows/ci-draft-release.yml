@@ -118,9 +118,9 @@ jobs:
             echo "| Variant     | SHA-256 Checksum |"
             echo "|:------------|:-----------------|"
             for apk in *.apk; do
-              variant=$(echo "$apk" | sed -e 's/neko-//' -e 's/.apk//')
+              variant=$(echo "$apk" | sed -e 's/neko-//' -e 's/\.apk$//')
               checksum=$(sha256sum "$apk" | awk '{ print $1 }')
-              echo "| \`$variant\` | \`$checksum\` |"
+              printf '| `%s` | `%s` |\n' "$variant" "$checksum"
             done
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
@@ -142,48 +142,46 @@ jobs:
 
           if [ -z "$PREVIOUS_TAG" ]; then
             echo "No previous published release found. This is the first release."
-            echo "release=" >> "$GITHUB_OUTPUT"
           else
             echo "Previous release: $PREVIOUS_TAG"
-            echo "release=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
           fi
+
+          echo "release=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Generate Custom Changelog
         id: custom_changelog
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          PREVIOUS_RELEASE: ${{ steps.last_release.outputs.release }}
         run: |
-       - name: Generate Custom Changelog
-  id: custom_changelog
-  env:
-    GITHUB_TOKEN: ${{ github.token }}
-    GITHUB_REPOSITORY: ${{ github.repository }}
-    PREVIOUS_RELEASE: ${{ steps.last_release.outputs.release }}
-  run: |
-    set -e
+          set -e
 
-    chmod +x ./.github/scripts/generate_changelog.sh
+          chmod +x ./.github/scripts/generate_changelog.sh
 
-    current_sha=$(git rev-parse HEAD)
-    echo "CURRENT_SHA=$current_sha" >> "$GITHUB_ENV"
+          current_sha=$(git rev-parse HEAD)
+          echo "CURRENT_SHA=$current_sha" >> "$GITHUB_ENV"
 
-    if [ -z "$PREVIOUS_RELEASE" ]; then
-      echo "No previous release found."
+          if [ -z "$PREVIOUS_RELEASE" ]; then
+            echo "No previous release found. Generating initial changelog."
+            CHANGELOG_CONTENT=$(git log --pretty=format:"- %s (%h)")
+          else
+            prev_release_sha=$(git rev-list -n 1 "refs/tags/$PREVIOUS_RELEASE")
 
-      CHANGELOG_CONTENT=$(git log --pretty=format:"- %s (%h)")
-    else
-      prev_release_sha=$(git rev-list -n 1 "$PREVIOUS_RELEASE")
+            echo "Previous release SHA: $prev_release_sha"
+            echo "Current SHA: $current_sha"
 
-      CHANGELOG_CONTENT=$(./.github/scripts/generate_changelog.sh \
-        "$prev_release_sha" "$current_sha")
-    fi
+            CHANGELOG_CONTENT=$(./.github/scripts/generate_changelog.sh \
+              "$prev_release_sha" "$current_sha")
+          fi
 
-    {
-      echo 'changelog_body<<EOF'
-      echo "$CHANGELOG_CONTENT"
-      echo 'EOF'
-    } >> "$GITHUB_OUTPUT"
+          delimiter="CHANGELOG_$(uuidgen)"
+          {
+            echo "changelog_body<<$delimiter"
+            echo "$CHANGELOG_CONTENT"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Update GitHub Draft Release
         uses: ncipollo/release-action@v1
         with:
