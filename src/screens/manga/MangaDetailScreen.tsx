@@ -3,8 +3,10 @@ import { ActionSheet } from '../../components/ActionSheet';
 import { RemoveLibrarySheet } from '../../components/RemoveLibrarySheet';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -39,6 +41,15 @@ import type { RootStackParamList } from '../../navigation/types';
 import { SurfaceTheme, useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
 import { useRecents } from '../feed/recents';
+import {
+  isMergedChapter,
+  loadMergeSource,
+  readMergeSources,
+  sourceKey,
+  type LinkedSource,
+} from '../../data/sources/merged/mergeSources';
+import { MERGE_TYPES } from '../../domain/models/enums';
+import { MergeSourceSheet } from './MergeSourceSheet';
 import { MangaHeader } from './MangaHeader';
 import { TrackingSheet } from './TrackingSheet';
 import { ChapterMenu, type ChapterSelection } from './ChapterMenu';
@@ -53,6 +64,16 @@ import { useMangaDetailStore } from './mangaStore';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MangaDetail'>;
 export function MangaDetailScreen({ route, navigation }: Props) {
+  return (
+    <MangaDetail
+      key={route.params.mangaId}
+      route={route}
+      navigation={navigation}
+    />
+  );
+}
+
+function MangaDetail({ route, navigation }: Props) {
   const { mangaId } = route.params;
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -70,6 +91,69 @@ export function MangaDetailScreen({ route, navigation }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const list = useRef<FlatList<ChapterSummary>>(null);
   const { mangaDexClient, mangaRepository, keyValueStore } = useServices();
+  const mergeKey = 'manga.merge.sources.' + mangaId;
+  const legacyMergeKey = 'manga.merge.weebcentral.' + mangaId;
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSources, setMergeSources] = useState(() =>
+    readMergeSources(
+      keyValueStore.getString(mergeKey),
+      keyValueStore.getString(legacyMergeKey),
+    ),
+  );
+  const [mergeResults, setMergeResults] = useState<
+    Record<string, { chapters: ChapterSummary[]; failed: boolean }>
+  >({});
+  const [mergeRequest, setMergeRequest] = useState(0);
+  function toggleMergeSource(source: LinkedSource) {
+    const current = readMergeSources(
+      keyValueStore.getString(mergeKey),
+      keyValueStore.getString(legacyMergeKey),
+    );
+    const key = sourceKey(source);
+    const next = current.some(item => sourceKey(item) === key)
+      ? current.filter(item => sourceKey(item) !== key)
+      : [...current, source];
+    keyValueStore.setString(mergeKey, JSON.stringify(next));
+    setMergeSources(next);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const source of mergeSources) {
+      const key = sourceKey(source);
+      loadMergeSource(source, controller.signal).then(
+        chapters => {
+          if (!controller.signal.aborted) {
+            setMergeResults(results => ({
+              ...results,
+              [key]: { chapters, failed: false },
+            }));
+          }
+        },
+        () => {
+          if (!controller.signal.aborted) {
+            setMergeResults(results => ({
+              ...results,
+              [key]: { chapters: results[key]?.chapters ?? [], failed: true },
+            }));
+          }
+        },
+      );
+    }
+    return () => controller.abort();
+  }, [mergeSources, mergeRequest]);
+  const mergeChapters = useMemo(
+    () => [
+      ...new Map(
+        mergeSources
+          .flatMap(source => mergeResults[sourceKey(source)]?.chapters ?? [])
+          .map(chapter => [chapter.id, chapter]),
+      ).values(),
+    ],
+    [mergeResults, mergeSources],
+  );
+  const failedSources = mergeSources.filter(
+    source => mergeResults[sourceKey(source)]?.failed,
+  );
   const [cover, setCover] = useState(() =>
     keyValueStore.getString('manga.cover.' + mangaId),
   );
@@ -103,12 +187,19 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     chaptersFailed,
     loadManga,
     toggleFavorite,
-    toggleChapterRead,
     setChaptersRead,
   } = useMangaDetailStore();
+  const allChapters = useMemo(() => {
+    if (!mergeChapters.length) return chapters;
+    return [...chapters, ...mergeChapters].sort((a, b) => {
+      const first = a.chapter ? Number(a.chapter) : -Infinity;
+      const second = b.chapter ? Number(b.chapter) : -Infinity;
+      return first === second ? 0 : second - first;
+    });
+  }, [chapters, mergeChapters]);
   const [blocked, setBlocked] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    const sources = new Set(chapters.flatMap(chapterSources));
+    const sources = new Set(allChapters.flatMap(chapterSources));
     setBlocked(
       new Set(
         [...sources].filter(name =>
@@ -116,7 +207,7 @@ export function MangaDetailScreen({ route, navigation }: Props) {
         ),
       ),
     );
-  }, [chapters, keyValueStore]);
+  }, [allChapters, keyValueStore]);
   function blockSource(name: string, block: boolean) {
     keyValueStore.setBoolean('scanlator.blocked.' + name, block);
     const next = new Set(blocked);
@@ -128,13 +219,24 @@ export function MangaDetailScreen({ route, navigation }: Props) {
   const available = useMemo(
     () =>
       blocked.size
-        ? chapters.filter(
+        ? allChapters.filter(
             chapter => !chapterSources(chapter).some(name => blocked.has(name)),
           )
-        : chapters,
-    [chapters, blocked],
+        : allChapters,
+    [allChapters, blocked],
   );
-  const read = useMemo(() => new Set(readChapterIds), [readChapterIds]);
+  const read = useMemo(
+    () =>
+      new Set([
+        ...readChapterIds,
+        ...mergeChapters
+          .filter(chapter =>
+            keyValueStore.getBoolean('chapter.read.' + chapter.id),
+          )
+          .map(chapter => chapter.id),
+      ]),
+    [keyValueStore, mergeChapters, readChapterIds],
+  );
   const visible = useMemo(
     () => selectChapters(available, read, filter, query, ascending),
     [available, read, filter, query, ascending],
@@ -153,7 +255,8 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     );
   }, [mangaDexClient, mangaId, mangaRepository, keyValueStore, loadManga]);
   useEffect(reload, [reload]);
-  const refresh = () =>
+  const refresh = () => {
+    setMergeRequest(current => current + 1);
     loadManga(
       mangaDexClient,
       mangaId,
@@ -162,6 +265,7 @@ export function MangaDetailScreen({ route, navigation }: Props) {
       keyValueStore,
       true,
     );
+  };
   const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
@@ -181,12 +285,19 @@ export function MangaDetailScreen({ route, navigation }: Props) {
     if (isFavorite && cachedCover) Image.prefetch(cachedCover).catch(() => {});
   }, [isFavorite, cachedCover]);
 
-  const open = (chapter: ChapterSummary) =>
+  const open = (chapter: ChapterSummary) => {
+    if (isMergedChapter(chapter) && chapter.externalUrl) {
+      Linking.openURL(chapter.externalUrl).catch(() =>
+        Alert.alert(t('chapter_link_error')),
+      );
+      return;
+    }
     navigation.navigate('Reader', {
       chapterId: chapter.id,
       mangaId,
       title: chapter.title,
     });
+  };
   const active = manga?.id === mangaId ? manga : null;
   const compact = collapsed || (!wide && searching) || !active;
   const SortIcon = ascending ? ArrowUp : ArrowDown;
@@ -218,6 +329,8 @@ export function MangaDetailScreen({ route, navigation }: Props) {
         isFavorite ? setRemoving(true) : toggleFavorite(mangaRepository)
       }
       onTrack={() => setTracking(true)}
+      merged={mergeSources.length > 0}
+      onMerge={() => setMergeOpen(true)}
     />
   ) : null;
   const controls = (
@@ -331,6 +444,14 @@ export function MangaDetailScreen({ route, navigation }: Props) {
           },
         ]}
       >
+        {mergeOpen && active ? (
+          <MergeSourceSheet
+            title={active.title}
+            sources={mergeSources}
+            onToggle={toggleMergeSource}
+            onClose={() => setMergeOpen(false)}
+          />
+        ) : null}
         {selection && active ? (
           <ChapterMenu
             selection={selection}
@@ -489,6 +610,21 @@ export function MangaDetailScreen({ route, navigation }: Props) {
               contentContainerStyle={{ paddingBottom: bottom + Size.large }}
               ListHeaderComponent={
                 <>
+                  {failedSources.length ? (
+                    <ErrorBanner
+                      message={t('merge_sources_chapter_error', {
+                        sources: [
+                          ...new Set(
+                            failedSources.map(
+                              source => MERGE_TYPES[source.type].scanlatorName,
+                            ),
+                          ),
+                        ].join(', '),
+                      })}
+                      onRetry={() => setMergeRequest(current => current + 1)}
+                      retryLabel={t('retry')}
+                    />
+                  ) : null}
                   {refreshFailed && !chaptersFailed ? (
                     <View
                       style={!wide && !searching && { paddingTop: top + 56 }}
@@ -587,7 +723,9 @@ export function MangaDetailScreen({ route, navigation }: Props) {
                       accessibilityLabel={t(
                         isRead ? 'mark_as_unread' : 'mark_as_read',
                       )}
-                      onPress={() => toggleChapterRead(item.id, keyValueStore)}
+                      onPress={() =>
+                        setChaptersRead([item.id], !isRead, keyValueStore)
+                      }
                       style={styles.icon}
                     >
                       <Mark size={21} color={colors.primary} />

@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import { useServices } from '../../app/ServiceContext';
+import { isMergedChapter } from '../../data/sources/merged/mergeSources';
 import { MdConstants } from '../../data/network/mangadex/constants';
 import type { ChapterSummary } from '../../data/network/mangadex/mappers';
 import { useTheme } from '../../theme/ThemeContext';
@@ -72,7 +73,7 @@ export function ChapterMenu({
   async function openLink(comments: boolean) {
     onClose();
     try {
-      let url = MdConstants.baseUrl + chapter.url;
+      let url = chapter.externalUrl ?? MdConstants.baseUrl + chapter.url;
       if (comments) {
         const result = await mangaDexClient.chapterStatistics(chapter.id);
         const thread =
@@ -145,7 +146,8 @@ export function ChapterMenu({
             {row(t('mark_previous_as'), () => setPage('previous'), 'next')}
             {sources.length > 0 &&
               row(t('block_scanlator'), () => setPage('block'), 'next')}
-            {row(t('comments'), () => openLink(true))}
+            {!isMergedChapter(chapter) &&
+              row(t('comments'), () => openLink(true))}
           </>
         ) : (
           <>

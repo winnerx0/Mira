@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Check from 'lucide-react-native/icons/check';
 import Plus from 'lucide-react-native/icons/plus';
+import GitMerge from 'lucide-react-native/icons/git-merge';
 import Globe from 'lucide-react-native/icons/globe';
 import Images from 'lucide-react-native/icons/images';
 import ChartNoAxesColumn from 'lucide-react-native/icons/chart-no-axes-column';
@@ -39,6 +40,8 @@ interface Props {
   onRead: () => void;
   onFavorite: () => void;
   onTrack: () => void;
+  merged: boolean;
+  onMerge: () => void;
 }
 
 export function MangaHeader({
@@ -53,6 +56,8 @@ export function MangaHeader({
   onRead,
   onFavorite,
   onTrack,
+  merged,
+  onMerge,
 }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -169,6 +174,16 @@ export function MangaHeader({
           <ChartNoAxesColumn size={18} color={colors.primary} />
           <Text style={[styles.actionLabel, { color: colors.onSurface }]}>
             {t('tracking')}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onMerge}
+          style={[styles.action, { borderColor: colors.outline }]}
+        >
+          <GitMerge size={18} color={colors.primary} />
+          <Text style={[styles.actionLabel, { color: colors.onSurface }]}>
+            {t(merged ? 'merged_sources' : 'add_merge_source')}
           </Text>
         </Pressable>
         <Pressable
