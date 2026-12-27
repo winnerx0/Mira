@@ -1,6 +1,12 @@
 export const ANI_LIST_TOKEN = 'anilist.oauth';
 const ENDPOINT = 'https://graphql.anilist.co';
 
+export interface AniListPerson {
+  readonly id: number;
+  readonly name: { readonly full: string | null };
+  readonly image?: { readonly medium?: string | null } | null;
+}
+
 export interface AniListManga {
   readonly title: {
     readonly english?: string | null;
@@ -13,14 +19,11 @@ export interface AniListManga {
   readonly staff: {
     readonly edges: readonly {
       readonly role: string;
-      readonly node: { readonly name: { readonly full: string } };
+      readonly node: AniListPerson;
     }[];
   };
   readonly characters: {
-    readonly nodes: readonly {
-      readonly id: number;
-      readonly name: { readonly full: string };
-    }[];
+    readonly nodes: readonly AniListPerson[];
   };
 }
 
@@ -52,7 +55,8 @@ export async function loadAniListManga(
 ) {
   const query = `query ($id:Int,$search:String){Media(id:$id, search:$search, type:MANGA, isAdult:false){
  title{english romaji native} siteUrl isAdult averageScore
- staff(perPage:8){edges{role node{name{full}}}} characters(perPage:12){nodes{id name{full}}}
+ staff(perPage:8){edges{role node{id name{full} image{medium}}}}
+ characters(perPage:12){nodes{id name{full} image{medium}}}
  }}`;
   const { Media } = await aniListRequest<{ Media: AniListManga | null }>(
     query,

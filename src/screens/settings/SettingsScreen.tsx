@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Button,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,11 +19,12 @@ import Settings2 from 'lucide-react-native/icons/settings-2';
 import Info from 'lucide-react-native/icons/info';
 import CloudDownload from 'lucide-react-native/icons/cloud-download';
 import { useTranslation } from 'react-i18next';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { useServices } from '../../app/ServiceContext';
 import { SearchBar } from '../../components/SearchBar';
+import { clearMangaCache, getMangaCacheSize } from '../manga/libraryCache';
 import { ReaderModes } from '../../reader/ReaderModes';
 import { useReaderStore } from '../../reader/readerStore';
 import { resolveColorScheme, useTheme } from '../../theme/ThemeContext';
@@ -97,6 +99,12 @@ export function SettingsScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { keyValueStore: store } = useServices();
+  const [cacheSize, setCacheSize] = useState(0);
+  useFocusEffect(
+    React.useCallback(() => {
+      setCacheSize(getMangaCacheSize(store));
+    }, [store]),
+  );
   const [query, setQuery] = useState('');
   const [numbers, setNumbers] = useState(
     () => store.getBoolean('reader.numbers') ?? true,
@@ -157,6 +165,21 @@ export function SettingsScreen() {
       action: () => navigation.navigate('TrackingSettings'),
     },
     {
+      icon: Folder,
+      title: 'manga_cache',
+      description: 'manga_cache_size',
+      control: (
+        <Button
+          title={t('clear_manga_cache')}
+          disabled={cacheSize === 0}
+          onPress={() => {
+            clearMangaCache(store);
+            setCacheSize(getMangaCacheSize(store));
+          }}
+        />
+      ),
+    },
+    {
       icon: Info,
       title: 'about',
       description: 'app_name',
@@ -205,7 +228,7 @@ export function SettingsScreen() {
                       { color: colors.onSurfaceVariant },
                     ]}
                   >
-                    {t(description)}
+                    {t(description, { size: cacheSize.toLocaleString() })}
                   </Text>
                 ) : null}
               </View>

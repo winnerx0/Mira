@@ -84,8 +84,8 @@ android {
         applicationId "org.nekomanga.neko"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3809
-        versionName "3.8.9"
+        versionCode 3
+        versionName "0.0.3"
     }
     splits {
         abi {

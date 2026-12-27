@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '../../i18n/displayDate';
 import React, { useState } from 'react';
 import {
   FlatList,
@@ -20,7 +21,7 @@ import { selectRecents, useRecents } from './recents';
 const tabs = ['grouped', 'all', 'history', 'updates'] as const;
 export function FeedScreen() {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [tab, setTab] = useState<(typeof tabs)[number]>('all');
@@ -77,7 +78,10 @@ export function FeedScreen() {
                     })
               }
             >
-              <Image source={{ uri: item.cover }} style={styles.cover} />
+              <Image
+                source={{ uri: item.cover, cache: 'force-cache' }}
+                style={styles.cover}
+              />
               <View style={styles.container}>
                 <Text
                   numberOfLines={1}
@@ -95,7 +99,7 @@ export function FeedScreen() {
                   <Text
                     style={[styles.date, { color: colors.onSurfaceVariant }]}
                   >
-                    {new Date(item.time).toLocaleDateString()}
+                    {formatDisplayDate(item.time, i18n.language, t)}
                   </Text>
                 ) : null}
               </View>

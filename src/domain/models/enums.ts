@@ -140,7 +140,7 @@ export const MERGE_TYPES: Record<MergeTypeId, MergeTypeInfo> = {
   [MergeType.Kagane]: {
     id: MergeType.Kagane,
     scanlatorName: 'Kagane',
-    baseUrl: 'https://kagane.org',
+    baseUrl: 'https://kagane.moe',
     multiMerge: true,
   },
 };

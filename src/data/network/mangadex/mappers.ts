@@ -31,6 +31,7 @@ export interface ChapterSummary {
   readonly chapter: string;
   readonly translatedLanguage: string;
   readonly scanlator: string;
+  readonly scanlatorNames?: readonly string[];
   readonly uploader: string;
   readonly pages: number;
   readonly readableAt: string;
@@ -152,6 +153,7 @@ export function mapChapterDtoToSummary(dto: ChapterDataDto): ChapterSummary {
     chapter: chapterNum,
     translatedLanguage: dto.attributes.translatedLanguage,
     scanlator: scanlators.join(', ') || 'No Group',
+    scanlatorNames: scanlators,
     uploader: uploaderRel?.attributes?.username?.trim() ?? '',
     pages: dto.attributes.pages,
     readableAt: dto.attributes.readableAt,

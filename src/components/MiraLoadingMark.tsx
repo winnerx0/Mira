@@ -4,100 +4,91 @@ import {
   Animated,
   Easing,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import { useTheme } from '../theme/ThemeContext';
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const length = 2 * Math.PI * 33;
 
 export function MiraLoadingMark() {
   const { colors } = useTheme();
   const progress = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: 1100,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-        Animated.delay(450),
-        Animated.timing(progress, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: false,
-        }),
-      ]),
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 2200,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
     );
-    let active = true;
+    let pending = true;
     const update = (reduce: boolean) => {
+      pending = false;
       animation.stop();
-      progress.setValue(reduce ? 1 : 0);
+      animation.reset();
       if (!reduce) animation.start();
     };
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(reduce => {
-        if (active) update(reduce);
-      })
-      .catch(() => {
-        if (active) update(true);
-      });
     const subscription = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       update,
     );
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(reduce => {
+        if (pending) update(reduce);
+      })
+      .catch(() => {
+        if (pending) update(true);
+      });
     return () => {
-      active = false;
+      pending = false;
       subscription.remove();
       animation.stop();
     };
   }, [progress]);
+
+  const inputRange = [0, 0.3, 0.65, 1];
+  const firstPair = progress.interpolate({
+    inputRange,
+    outputRange: [24, 10, 5, 24],
+  });
+  const secondPair = progress.interpolate({
+    inputRange,
+    outputRange: [24, 10, 38, 24],
+  });
+
   return (
     <View style={styles.mark}>
-      <Svg width={76} height={76} style={StyleSheet.absoluteFill}>
-        <AnimatedCircle
-          cx={38}
-          cy={38}
-          r={33}
-          rotation={-90}
-          originX={38}
-          originY={38}
-          fill="none"
-          stroke={colors.primary}
-          strokeWidth={3}
-          strokeLinecap="round"
-          strokeDasharray={[length, length]}
-          strokeDashoffset={progress.interpolate({
-            inputRange: [0, 0.22, 1],
-            outputRange: [length, length, 0],
-          })}
-        />
-      </Svg>
       <Animated.View
-        style={{
-          opacity: progress.interpolate({
-            inputRange: [0, 0.48, 1],
-            outputRange: [0, 1, 1],
-          }),
-          transform: [
-            {
-              scale: progress.interpolate({
-                inputRange: [0, 0.48, 0.72, 1],
-                outputRange: [0, 1.08, 1, 1],
-              }),
-            },
-          ],
-        }}
-      >
-        <Text style={[styles.letter, { color: colors.primary }]}>M</Text>
-      </Animated.View>
+        style={[
+          styles.shape,
+          {
+            backgroundColor: colors.primary,
+            borderTopLeftRadius: firstPair,
+            borderBottomRightRadius: firstPair,
+            borderTopRightRadius: secondPair,
+            borderBottomLeftRadius: secondPair,
+            transform: [
+              {
+                rotate: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0deg', '360deg'],
+                }),
+              },
+              {
+                scale: progress.interpolate({
+                  inputRange,
+                  outputRange: [1, 0.92, 1.04, 1],
+                }),
+              },
+            ],
+          },
+        ]}
+      />
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   mark: {
     width: 76,
@@ -105,11 +96,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  letter: {
-    fontFamily: 'serif',
-    fontWeight: '900',
-    fontStyle: 'italic',
-    fontSize: 46,
-    includeFontPadding: false,
-  },
+  shape: { width: 48, height: 48 },
 });

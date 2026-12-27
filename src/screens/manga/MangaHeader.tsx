@@ -92,7 +92,7 @@ export function MangaHeader({
     <View>
       <View style={[styles.hero, { paddingTop: top + 245 }]}>
         <Image
-          source={{ uri: cover }}
+          source={{ uri: cover, cache: 'force-cache' }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
         />

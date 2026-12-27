@@ -105,7 +105,23 @@ function mapMangaRow(row: RawMangaRow): MangaRecord {
   };
 }
 
+export type MangaMetadata = Pick<
+  MangaRecord,
+  | 'title'
+  | 'author'
+  | 'artist'
+  | 'description'
+  | 'genre'
+  | 'status'
+  | 'thumbnailUrl'
+  | 'lastUpdate'
+>;
+
 export interface MangaRepository {
+  updateMetadata(
+    url: string,
+    metadata: MangaMetadata,
+  ): Promise<Result<void, AppError>>;
   getById(id: number): Promise<Result<MangaRecord | null, AppError>>;
   getByUrl(url: string): Promise<Result<MangaRecord | null, AppError>>;
   getFavorites(): Promise<Result<readonly MangaRecord[], AppError>>;
@@ -120,6 +136,33 @@ export interface MangaRepository {
 
 export function createMangaRepository(db: SqlExecutor): MangaRepository {
   return {
+    async updateMetadata(url, metadata) {
+      try {
+        await db.execute(
+          `UPDATE manga SET title = ?, author = ?, artist = ?, description = ?,
+           genre = ?, status = ?, thumbnail_url = ?, last_update = ?, initialized = 1
+           WHERE url = ?`,
+          [
+            metadata.title,
+            metadata.author,
+            metadata.artist,
+            metadata.description,
+            metadata.genre,
+            metadata.status,
+            metadata.thumbnailUrl,
+            metadata.lastUpdate,
+            url,
+          ],
+        );
+        return ok(undefined);
+      } catch (cause) {
+        return err(
+          createAppError('database', 'Failed to update manga metadata', {
+            cause,
+          }),
+        );
+      }
+    },
     async getById(id) {
       try {
         const res = await db.execute<RawMangaRow>(

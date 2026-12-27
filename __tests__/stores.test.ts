@@ -1,3 +1,7 @@
+import {
+  clearMangaCache,
+  getMangaCacheSize,
+} from '../src/screens/manga/libraryCache';
 import { err, ok } from 'neverthrow';
 
 import {
@@ -157,7 +161,7 @@ describe('Phase 2 Zustand controller stores', () => {
     expect(store.getState().readChapterIds).toEqual([]);
   });
 
-  test('saved manga details and chapters reopen offline until removed', async () => {
+  test('opened manga reopens offline until the cache is cleared', async () => {
     const repository = createMemoryMangaRepository();
     const storage = createMemoryKeyValueStore();
     const online = createMangaDetailStore();
@@ -169,7 +173,7 @@ describe('Phase 2 Zustand controller stores', () => {
     await online
       .getState()
       .loadManga(makeFakeClient(), 'm-1', repository, undefined, storage);
-    await online.getState().toggleFavorite(repository, storage);
+
     await offline
       .getState()
       .loadManga(offlineClient, 'm-1', repository, undefined, storage);
@@ -177,8 +181,15 @@ describe('Phase 2 Zustand controller stores', () => {
     expect(offline.getState().chapters.map(chapter => chapter.id)).toEqual([
       'ch-1',
     ]);
-    await offline.getState().toggleFavorite(repository, storage);
-    expect(storage.getString('library.cache.m-1')).toBeUndefined();
+    expect(offline.getState().isFavorite).toBe(false);
+    expect(getMangaCacheSize(storage)).toBeGreaterThan(0);
+    await offline.getState().toggleFavorite(repository);
+    await offline.getState().toggleFavorite(repository);
+    expect(getMangaCacheSize(storage)).toBeGreaterThan(0);
+    storage.setBoolean('chapter.read.ch-1', true);
+    clearMangaCache(storage);
+    expect(getMangaCacheSize(storage)).toBe(0);
+    expect(storage.getBoolean('chapter.read.ch-1')).toBe(true);
     await offline
       .getState()
       .loadManga(offlineClient, 'm-1', repository, undefined, storage);
@@ -250,4 +261,108 @@ describe('Phase 2 Zustand controller stores', () => {
     );
     expect(searched.map(i => i.title)).toEqual(['Alpha']);
   });
+});
+
+test('pulling a manga replaces all cached pages and retains them if a later page fails', async () => {
+  const repository = createMemoryMangaRepository();
+  const storage = createMemoryKeyValueStore();
+  const store = createMangaDetailStore();
+  const original = makeFakeClient();
+  const first = await original.viewChapters('m-1', ['en']);
+  if (first.isErr()) throw first.error;
+  const load = (client: MangaDexClient, refresh = true) =>
+    store
+      .getState()
+      .loadManga(client, 'm-1', repository, undefined, storage, refresh);
+  await load(original, false);
+  await store.getState().toggleFavorite(repository);
+  storage.setBoolean('chapter.read.ch-1', true);
+  const updated = makeFakeClient({
+    viewManga: async () =>
+      ok({
+        result: 'ok',
+        data: {
+          ...sampleMangaDto,
+          attributes: {
+            ...sampleMangaDto.attributes,
+            title: { en: 'Updated' },
+          },
+        },
+      }),
+    viewChapters: async (_, __, options) => {
+      const offset = options?.offset ?? 0;
+      return ok({
+        ...first.value,
+        offset,
+        limit: 1,
+        total: 2,
+        data: [{ ...first.value.data[0], id: offset === 0 ? 'ch-2' : 'ch-1' }],
+      });
+    },
+  });
+  const refreshing = load(updated);
+  expect(store.getState().refreshing).toBe(true);
+  expect(store.getState().manga?.title).toBe('Sample');
+  await refreshing;
+  expect(store.getState().readChapterIds).toEqual(['ch-1']);
+  expect(store.getState().chapters.map(ch => ch.id)).toEqual(['ch-2', 'ch-1']);
+  const saved = storage.getString('library.cache.m-1');
+  expect(JSON.parse(saved!).manga.title).toBe('Updated');
+  const favorites = await repository.getFavorites();
+  expect(favorites._unsafeUnwrap()[0].title).toBe('Updated');
+  await load(
+    makeFakeClient({
+      viewChapters: async (id, languages, options) =>
+        options?.offset
+          ? err(createAppError('network', 'Offline'))
+          : updated.viewChapters(id, languages, options),
+    }),
+  );
+  expect(store.getState().refreshFailed).toBe(true);
+  expect(store.getState().refreshing).toBe(false);
+  expect(storage.getString('library.cache.m-1')).toBe(saved);
+});
+
+test('library refresh includes hidden titles, continues after failures and skips nonfavorites', async () => {
+  const mangaRepository = createMemoryMangaRepository();
+  const keyValueStore = createMemoryKeyValueStore();
+  const library = createLibraryStore();
+  for (const id of ['offline', 'm-1', 'removed']) {
+    await mangaRepository.insert({
+      source: 1,
+      title: id,
+      url: '/title/' + id,
+      favorite: id !== 'removed',
+      dateAdded: 42,
+    });
+  }
+  library.getState().setSearchQuery('offline');
+  const requested: string[] = [];
+  const mangaDexClient = makeFakeClient({
+    viewManga: async id => {
+      requested.push(id);
+      return id === 'offline'
+        ? err(createAppError('network', 'Offline'))
+        : ok({ result: 'ok', data: sampleMangaDto });
+    },
+  });
+  const services = {
+    mangaRepository,
+    keyValueStore,
+    mangaDexClient,
+    categoryRepository: createMemoryCategoryRepository(),
+  };
+  await Promise.all([
+    library.getState().refreshLibrary(services),
+    library.getState().refreshLibrary(services),
+  ]);
+  expect(requested).toEqual(['offline', 'm-1']);
+  expect(library.getState().failedUpdates).toBe(1);
+  expect(library.getState().refreshing).toBe(false);
+  expect(library.getState().items[1]).toMatchObject({
+    title: 'Sample',
+    favorite: true,
+    dateAdded: 42,
+  });
+  expect(keyValueStore.getString('library.cache.m-1')).toBeDefined();
 });

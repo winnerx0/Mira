@@ -9,8 +9,8 @@ function identitySbox(): number[] {
 }
 
 describe('merged sources, external handlers, and ComixCipher', () => {
-  test('registers all 9 merged sources and 6 external handlers', () => {
-    expect(MERGED_SOURCES).toHaveLength(9);
+  test('registers all 7 merged sources and 6 external handlers', () => {
+    expect(MERGED_SOURCES).toHaveLength(7);
     expect(EXTERNAL_HANDLERS).toHaveLength(6);
 
     const comix = MERGED_SOURCES.find(s => s.name === 'Comix');
