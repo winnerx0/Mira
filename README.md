@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" alt="Mira app icon" width="144">
+  <img src="src/assets/mira-logo.png" alt="Mira app logo (ミラ)" width="144">
 
   <h1>Mira</h1>
 
