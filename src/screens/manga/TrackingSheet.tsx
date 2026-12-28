@@ -1,4 +1,7 @@
 import { getAniListToken } from '../../data/trackers/aniListAuth';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../navigation/types';
 import { aniListRequest } from '../../data/trackers/aniList';
 import React, { useState } from 'react';
 import {
@@ -42,7 +45,12 @@ export function TrackingSheet({
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const services = useServices();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const store = services.keyValueStore;
+  const [connected, setConnected] = useState(() =>
+    Boolean(store.getString('anilist.viewer')),
+  );
   const key = 'tracking.' + id + '.';
   const [status, setStatus] = useState(() => store.getString(key + 'status'));
   const [progress, setProgress] = useState(
@@ -57,7 +65,11 @@ export function TrackingSheet({
     setSyncState('sending');
     try {
       const token = await getAniListToken(services);
-      if (!token) throw new Error('AniList account missing');
+      if (!token) {
+        setConnected(false);
+        setSyncState('idle');
+        return;
+      }
       const statusesByName: Record<string, string> = {
         reading: 'CURRENT',
         plan_to_read: 'PLANNING',
@@ -193,11 +205,19 @@ export function TrackingSheet({
               </Pressable>
             ))}
           </View>
-          {aniListId && store.getString('anilist.viewer') ? (
+          {aniListId && connected ? (
             <Button
               title={t('anilist_sync')}
               disabled={!status || syncState === 'sending'}
               onPress={sync}
+            />
+          ) : aniListId ? (
+            <Button
+              title={t('anilist_authorize')}
+              onPress={() => {
+                close();
+                navigation.navigate('TrackingSettings');
+              }}
             />
           ) : null}
           {syncState === 'done' || syncState === 'failed' ? (

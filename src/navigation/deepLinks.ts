@@ -53,6 +53,10 @@ export function parseDeepLink(rawUrl: string): ParsedDeepLink {
   const query = match[4] || '';
   const segments = pathname.split('/').filter(Boolean);
 
+  if (scheme === 'mira' && host === 'anilist-auth' && pathname === '/') {
+    return { type: 'oauth_callback', provider: 'anilist', code: null, rawUrl };
+  }
+
   if (scheme === 'neko') {
     const code = extractQueryParam(query, 'code');
     if (host === 'mangadex-auth' || host === 'mangadex-auth-debug') {
