@@ -44,6 +44,29 @@ function images(markup: string) {
   ).filter(Boolean);
 }
 
+function weebCentralImages(html: string) {
+  const sections = Array.from(
+    html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi),
+    match => match[1],
+  );
+  const reader = sections.length ? sections.join('\n') : html;
+  return [
+    ...new Set(
+      Array.from(reader.matchAll(/<img\b[^>]*>/gi), ([tag]) => {
+        const candidates = /\s(?:data-)?srcset\s*=\s*["']([^"']+)["']/i.exec(
+          tag,
+        )?.[1];
+        const srcset = candidates?.split(',').pop()?.trim().split(/\s+/, 1)[0];
+        return (
+          images(tag).find(value => !/^data:/i.test(value)) ||
+          srcset?.replace(/&amp;/gi, '&') ||
+          ''
+        );
+      }).filter(Boolean),
+    ),
+  ];
+}
+
 export async function loadMergedPages(
   location: ChapterLocation,
   signal: AbortSignal,
@@ -69,12 +92,22 @@ export async function loadMergedPages(
   let pages: string[];
   switch (type) {
     case MergeType.WeebCentral: {
-      const html = await (
-        await request(path + '/images?reading_style=long_strip')
-      ).text();
-      pages = Array.from(
-        html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi),
-      ).flatMap(([, section]) => images(section));
+      const response = await fetch(
+        base + path + '/images?reading_style=long_strip',
+        {
+          signal,
+          headers: { Referer: base + path, 'HX-Request': 'true' },
+        },
+      );
+      if (!response.ok) throw new Error('Chapter unavailable');
+      const html = await response.text();
+      if (
+        /<title>[^<]*(?:access denied|attention required|just a moment|captcha)/i.test(
+          html,
+        )
+      )
+        throw new Error('Chapter unavailable');
+      pages = weebCentralImages(html);
       break;
     }
     case MergeType.Toonily: {

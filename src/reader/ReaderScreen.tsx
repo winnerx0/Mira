@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
 import {
   FlatList,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -31,9 +30,15 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { useTranslation } from 'react-i18next';
 import { ReaderModes } from './ReaderModes';
 import type { ReaderUiItem } from './types';
-import { mergedChapterLocation } from '../data/sources/merged/reader';
+import {
+  mergedChapterLocation,
+  type ChapterLocation,
+} from '../data/sources/merged/reader';
 import { MergeType } from '../domain/models/enums';
 import { SourceReader } from './SourceReader';
+import { PageSlider } from './PageSlider';
+import { ReaderPageImage } from './ReaderPageImage';
+import { WebtoonPage } from './WebtoonPage';
 
 export function ReaderScreen() {
   const { params } = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
@@ -52,14 +57,22 @@ export function ReaderScreen() {
       />
     );
   }
-  return <PageReader referer={source && source.base + '/'} />;
+  return <PageReader key={params.chapterId} source={source} />;
 }
 
-function PageReader({ referer }: { referer?: string }) {
+function PageReader({ source }: { source?: ChapterLocation }) {
   const imageSource = (uri: string) =>
-    referer ? { uri, headers: { Referer: referer } } : { uri };
+    source ? { uri, headers: { Referer: source.base + '/' } } : { uri };
+  const [useSource, setUseSource] = React.useState(false);
+  const openSource =
+    source?.type === MergeType.WeebCentral
+      ? () => setUseSource(true)
+      : undefined;
   const { colors } = useTheme();
-  const { width, height } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const [canvas, setCanvas] = React.useState({ width: 0, height: 0 });
+  const width = canvas.width || window.width;
+  const height = canvas.height || window.height;
   const { t } = useTranslation();
   const scroll = React.useRef<FlatList<ReaderUiItem>>(null);
   const [trackWidth, setTrackWidth] = React.useState(0);
@@ -112,14 +125,14 @@ function PageReader({ referer }: { referer?: string }) {
   }, [chapterId, finished, keyValueStore]);
   const { bottom, top } = useSafeAreaInsets();
   const webtoon = settings.mode === 'webtoon';
-  const pageHeight = height * 0.85;
+  const webtoonRatios = React.useRef(new Map<string, number>());
+  const webtoonRetries = React.useRef(0);
   const jump = (index: number) => {
     const target = Math.max(0, Math.min(index, pageCount - 1));
-    if (webtoon)
-      scroll.current?.scrollToOffset({
-        offset: target * pageHeight,
-        animated: false,
-      });
+    if (webtoon) {
+      webtoonRetries.current = 0;
+      scroll.current?.scrollToIndex({ index: target, animated: false });
+    }
     setCurrentIndex(target);
   };
   const loaded = items[0]?.type === 'page' && items[0].chapterId === chapterId;
@@ -137,26 +150,76 @@ function PageReader({ referer }: { referer?: string }) {
       );
     }
     return (
-      <Pressable accessibilityRole="button" onPress={toggleOverlay}>
-        <Image
-          source={imageSource(item.page.imageUrl)}
-          resizeMode="contain"
-          style={{ width, height: pageHeight }}
-        />
-      </Pressable>
+      <WebtoonPage
+        source={imageSource(item.page.imageUrl)}
+        width={width}
+        initialRatio={webtoonRatios.current.get(item.key)}
+        onMeasure={ratio => webtoonRatios.current.set(item.key, ratio)}
+        onPress={toggleOverlay}
+        onOpenSource={openSource}
+      />
     );
   };
+  const onWebtoonVisible = React.useRef<
+    NonNullable<
+      React.ComponentProps<
+        typeof FlatList<ReaderUiItem>
+      >['onViewableItemsChanged']
+    >
+  >(({ viewableItems }) => {
+    const first = viewableItems[0]?.index;
+    if (typeof first === 'number')
+      useReaderStore.getState().setCurrentIndex(first);
+  }).current;
+  const pendingWebtoonJump = React.useRef<
+    ReturnType<typeof setTimeout> | undefined
+  >(undefined);
+  useEffect(() => {
+    webtoonRetries.current = 0;
+    return () => clearTimeout(pendingWebtoonJump.current);
+  }, [webtoon, width]);
+
+  if (source && useSource) {
+    return (
+      <SourceReader
+        location={source}
+        chapterId={chapterId}
+        mangaId={mangaId}
+        title={title}
+      />
+    );
+  }
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setCanvas(current =>
+          current.width === layout.width && current.height === layout.height
+            ? current
+            : { width: layout.width, height: layout.height },
+        )
+      }
+    >
       {isLoading ? (
-        <LoadingView label="Loading chapter pages..." />
+        <LoadingView label={t('loading_pages')} />
       ) : error ? (
         <View style={styles.errorContainer}>
           <ErrorBanner
             message={error}
             onRetry={() => loadChapter(atHomeClient, chapterId, title)}
           />
+          {openSource ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.sourceAction}
+              onPress={openSource}
+            >
+              <Text style={styles.transitionText}>
+                {t('reader_open_source')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : items.length === 0 ? (
         <EmptyState title="No pages available" />
@@ -164,38 +227,54 @@ function PageReader({ referer }: { referer?: string }) {
         <FlatList
           ref={scroll}
           initialScrollIndex={currentIndex}
-          getItemLayout={(_, index) => ({
-            length: pageHeight,
-            offset: pageHeight * index,
-            index,
-          })}
           data={items}
           keyExtractor={item => item.key}
           renderItem={renderWebtoonItem}
-          onViewableItemsChanged={({ viewableItems }) => {
-            const first = viewableItems[0]?.index;
-            if (typeof first === 'number') {
-              setCurrentIndex(first);
-            }
+          onViewableItemsChanged={onWebtoonVisible}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            if (webtoonRetries.current++ >= 4) return;
+            scroll.current?.scrollToOffset({
+              offset: index * (averageItemLength || height),
+              animated: false,
+            });
+            clearTimeout(pendingWebtoonJump.current);
+            pendingWebtoonJump.current = setTimeout(() => {
+              scroll.current?.scrollToIndex({ index, animated: false });
+            }, 100);
           }}
         />
       ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reader canvas"
-          onPress={onCanvasPress}
-          style={styles.pagerCanvas}
-        >
-          {activeItem?.type === 'page' ? (
-            <Image
-              source={imageSource(activeItem.page.imageUrl)}
-              resizeMode="contain"
-              style={styles.pageImage}
-            />
-          ) : activeItem?.type === 'transition' ? (
-            <Text style={styles.transitionText}>{activeItem.label}</Text>
-          ) : null}
-        </Pressable>
+        <PageSlider
+          key={settings.mode + ':' + width + ':' + height}
+          items={items}
+          index={currentIndex}
+          width={width}
+          height={height}
+          mode={settings.mode}
+          onChange={setCurrentIndex}
+          renderPage={item =>
+            item.type === 'page' ? (
+              <ReaderPageImage
+                key={item.key}
+                source={imageSource(item.page.imageUrl)}
+                onPress={onCanvasPress}
+                onOpenSource={openSource}
+                style={{ width, height }}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('reader_canvas')}
+                onPress={onCanvasPress}
+                style={[styles.pagerCanvas, { width, height }]}
+              >
+                <Text pointerEvents="none" style={styles.transitionText}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            )
+          }
+        />
       )}
 
       {dimmingOpacity > 0 ? (
@@ -358,19 +437,15 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   pagerCanvas: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  pageImage: {
-    width: '100%',
-    height: '100%',
   },
   transitionCard: {
     padding: Size.huge,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sourceAction: { padding: Size.medium },
   transitionText: {
     color: '#FFFFFF',
     fontSize: 16,

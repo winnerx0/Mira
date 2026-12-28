@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { KeyValueStore } from '../../data/preferences/store';
+import { recentsUpdatesCacheKey } from '../manga/libraryCache';
 import type {
   ChapterSummary,
   MangaSummary,
@@ -63,6 +65,52 @@ export const useRecents = create<Recents>(set => ({
       };
     }),
 }));
+
+const historyKey = 'recents.history';
+
+function readEntries(
+  storage: KeyValueStore,
+  key: string,
+  limit: number,
+): Entry[] {
+  const value = storage.getString(key);
+  if (!value) return [];
+  try {
+    const entries: unknown = JSON.parse(value);
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter(
+        (entry): entry is Entry =>
+          entry &&
+          typeof entry.id === 'string' &&
+          typeof entry.mangaId === 'string' &&
+          typeof entry.cover === 'string' &&
+          typeof entry.series === 'string' &&
+          typeof entry.title === 'string' &&
+          typeof entry.time === 'number' &&
+          Number.isFinite(entry.time),
+      )
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function persistRecents(storage: KeyValueStore) {
+  useRecents.setState({
+    updates: readEntries(storage, recentsUpdatesCacheKey, 300),
+    history: readEntries(storage, historyKey, 100),
+  });
+  const save = (key: string, entries: readonly Entry[]) => {
+    if (entries.length) storage.setString(key, JSON.stringify(entries));
+    else storage.delete(key);
+  };
+  return useRecents.subscribe((current, previous) => {
+    if (current.updates !== previous.updates)
+      save(recentsUpdatesCacheKey, current.updates);
+    if (current.history !== previous.history) save(historyKey, current.history);
+  });
+}
 
 export function selectRecents(
   { history, updates }: Recents,

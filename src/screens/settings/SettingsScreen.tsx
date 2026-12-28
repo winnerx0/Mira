@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Button,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,8 +23,15 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { useServices } from '../../app/ServiceContext';
 import { SearchBar } from '../../components/SearchBar';
+import { useRecents } from '../feed/recents';
+import { SettingsButton } from './SettingsButton';
+import { formatCacheSize } from './formatCacheSize';
 import { clearMangaCache, getMangaCacheSize } from '../manga/libraryCache';
 import { ReaderModes } from '../../reader/ReaderModes';
+import {
+  MAX_MEMORY_PRELOAD_PAGES,
+  READER_PRELOAD_PREFERENCE,
+} from '../../reader/preloadPolicy';
 import { useReaderStore } from '../../reader/readerStore';
 import { resolveColorScheme, useTheme } from '../../theme/ThemeContext';
 import { lightPalettes, darkPalettes } from '../../theme/palettes';
@@ -186,11 +192,16 @@ function ThemeCards() {
 }
 export function SettingsScreen() {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const switchColors = {
+    trackColor: { false: colors.outline, true: colors.primary },
+    ios_backgroundColor: colors.outline,
+  };
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { keyValueStore: store } = useServices();
   const [cacheSize, setCacheSize] = useState(0);
+  const cacheLabel = formatCacheSize(cacheSize, i18n.language);
   useFocusEffect(
     React.useCallback(() => {
       setCacheSize(getMangaCacheSize(store));
@@ -201,6 +212,11 @@ export function SettingsScreen() {
     () => store.getBoolean('reader.numbers') ?? true,
   );
   const saver = useReaderStore(s => s.settings.dataSaver);
+  const preloadPages = useReaderStore(s => s.settings.preloadPages);
+  function setPreloadPages(value: number) {
+    store.setNumber(READER_PRELOAD_PREFERENCE, value);
+    useReaderStore.getState().updateSettings({ preloadPages: value });
+  }
   const sections = [
     {
       icon: Palette,
@@ -221,11 +237,37 @@ export function SettingsScreen() {
       body: <ReaderModes />,
     },
     {
+      icon: CloudDownload,
+      title: 'page_preload_amount',
+      description: 'reader_preload_before_opening',
+      control: (
+        <View style={styles.preloadControl}>
+          <SettingsButton
+            label="−"
+            accessibilityLabel={t('reader_preload_decrease')}
+            disabled={preloadPages === 0}
+            onPress={() => setPreloadPages(preloadPages - 1)}
+          />
+          <Text style={[styles.preloadValue, { color: colors.onSurface }]}>
+            {preloadPages || t('off')}
+          </Text>
+          <SettingsButton
+            label="+"
+            accessibilityLabel={t('reader_preload_increase')}
+            disabled={preloadPages === MAX_MEMORY_PRELOAD_PAGES}
+            onPress={() => setPreloadPages(preloadPages + 1)}
+          />
+        </View>
+      ),
+    },
+    {
       icon: Settings2,
       title: 'show_page_number',
       control: (
         <Switch
+          {...switchColors}
           accessibilityLabel={t('show_page_number')}
+          thumbColor={numbers ? colors.onPrimary : colors.surface}
           value={numbers}
           onValueChange={v => {
             store.setBoolean('reader.numbers', v);
@@ -240,7 +282,9 @@ export function SettingsScreen() {
       description: 'saver_help',
       control: (
         <Switch
+          {...switchColors}
           accessibilityLabel={t('data_saver')}
+          thumbColor={saver ? colors.onPrimary : colors.surface}
           value={saver}
           onValueChange={v => {
             store.setBoolean('reader.saver', v);
@@ -260,10 +304,11 @@ export function SettingsScreen() {
       title: 'manga_cache',
       description: 'manga_cache_size',
       control: (
-        <Button
-          title={t('clear_manga_cache')}
+        <SettingsButton
+          label={t('clear_manga_cache')}
           disabled={cacheSize === 0}
           onPress={() => {
+            useRecents.setState({ updates: [] });
             clearMangaCache(store);
             setCacheSize(getMangaCacheSize(store));
           }}
@@ -301,33 +346,37 @@ export function SettingsScreen() {
               { borderBottomColor: colors.surfaceVariant },
             ]}
           >
-            <Pressable
-              disabled={!action}
-              accessibilityRole={action ? 'button' : undefined}
-              onPress={action}
-              style={styles.row}
-            >
-              <Icon size={23} color={colors.primary} />
-              <View style={styles.copy}>
-                <Text style={[styles.title, { color: colors.onSurface }]}>
-                  {t(title)}
-                </Text>
-                {description ? (
-                  <Text
-                    style={[
-                      styles.description,
-                      { color: colors.onSurfaceVariant },
-                    ]}
-                  >
-                    {t(description, { size: cacheSize.toLocaleString() })}
+            <View style={styles.row}>
+              <Pressable
+                disabled={!action}
+                accessibilityRole={action ? 'button' : undefined}
+                onPress={action}
+                style={styles.rowContent}
+              >
+                <Icon size={23} color={colors.primary} />
+                <View style={styles.copy}>
+                  <Text style={[styles.title, { color: colors.onSurface }]}>
+                    {t(title)}
                   </Text>
+                  {description ? (
+                    <Text
+                      style={[
+                        styles.description,
+                        { color: colors.onSurfaceVariant },
+                      ]}
+                    >
+                      {t(description, {
+                        size: cacheLabel,
+                      })}
+                    </Text>
+                  ) : null}
+                </View>
+                {action ? (
+                  <ChevronRight color={colors.onSurfaceVariant} size={20} />
                 ) : null}
-              </View>
-              {action ? (
-                <ChevronRight color={colors.onSurfaceVariant} size={20} />
-              ) : null}
-            </Pressable>
-            {control ? <View style={styles.switch}>{control}</View> : null}
+              </Pressable>
+              {control ? <View style={styles.control}>{control}</View> : null}
+            </View>
             {body}
           </View>
         ),
@@ -358,8 +407,25 @@ const styles = StyleSheet.create({
     gap: Size.medium,
     minHeight: 40,
   },
+  rowContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Size.medium,
+    minHeight: 40,
+  },
   copy: { flex: 1 },
-  switch: { position: 'absolute', right: Size.medium, top: Size.medium },
+  control: { maxWidth: '54%', flexShrink: 1 },
+  preloadControl: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Size.extraSmall,
+  },
+  preloadValue: {
+    minWidth: 24,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
   title: { fontSize: 16, fontWeight: '500' },
   description: { fontSize: 13, marginTop: 3, lineHeight: 18 },
   paletteRow: { gap: Size.small },

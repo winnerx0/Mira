@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Linking, ScrollView, StyleSheet, Text } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { useServices } from '../../app/ServiceContext';
@@ -13,6 +13,7 @@ import {
 import type { RootStackParamList } from '../../navigation/types';
 import { useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
+import { SettingsButton } from './SettingsButton';
 
 export function TrackingSettingsScreen({
   route,
@@ -63,36 +64,38 @@ export function TrackingSettingsScreen({
       style={{ backgroundColor: colors.surface }}
       contentContainerStyle={styles.page}
     >
-      <Text
-        accessibilityRole="header"
-        style={[styles.title, { color: colors.onSurface }]}
-      >
-        {t('anilist')}
-      </Text>
-      {name ? (
-        <>
-          <Text style={{ color: colors.onSurface }}>
-            {t('anilist_connected', { name })}
-          </Text>
-          {services.keyValueStore.getString('anilist.scoreFormat') ? (
-            <Text style={{ color: colors.onSurfaceVariant }}>
-              {t('anilist_score_scale', {
-                max: getAniListScoreScale(services),
-              })}
-            </Text>
-          ) : null}
-        </>
-      ) : null}
-      <Button
-        disabled={busy}
-        title={name ? t('logout') : t('anilist_authorize')}
-        onPress={toggleLogin}
-      />
-      {error ? (
-        <Text accessibilityRole="alert" style={{ color: colors.onSurface }}>
-          {t('anilist_error')}
+      <View style={[styles.card, { backgroundColor: colors.surfaceVariant }]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: colors.onSurface }]}
+        >
+          {t('anilist')}
         </Text>
-      ) : null}
+        {name ? (
+          <>
+            <Text style={{ color: colors.onSurface }}>
+              {t('anilist_connected', { name })}
+            </Text>
+            {services.keyValueStore.getString('anilist.scoreFormat') ? (
+              <Text style={{ color: colors.onSurfaceVariant }}>
+                {t('anilist_score_scale', {
+                  max: getAniListScoreScale(services),
+                })}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
+        <SettingsButton
+          disabled={busy}
+          label={name ? t('logout') : t('anilist_authorize')}
+          onPress={toggleLogin}
+        />
+        {error ? (
+          <Text accessibilityRole="alert" style={{ color: colors.onSurface }}>
+            {t('anilist_error')}
+          </Text>
+        ) : null}
+      </View>
     </ScrollView>
   );
 }
@@ -100,9 +103,10 @@ const styles = StyleSheet.create({
   page: {
     padding: Size.medium,
     gap: Size.medium,
-    maxWidth: 560,
+    maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  title: { fontSize: 22, fontWeight: '700' },
+  card: { padding: Size.medium, gap: Size.small, borderRadius: Size.large },
+  title: { fontSize: 16, fontWeight: '600' },
 });

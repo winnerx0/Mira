@@ -14,6 +14,7 @@ import { openServices } from './src/core/production';
 import { ErrorBanner, LoadingView } from './src/components/StateViews';
 import type { ServiceContainer } from './src/core/di';
 import { initI18n } from './src/i18n';
+import { persistRecents } from './src/screens/feed/recents';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 
@@ -59,6 +60,9 @@ export default function App() {
       .catch(() => setFailed(true));
   }, []);
   React.useEffect(start, [start]);
+  React.useLayoutEffect(() => {
+    if (container) return persistRecents(container.keyValueStore);
+  }, [container]);
   if (!container)
     return (
       <ThemeProvider>

@@ -62,3 +62,53 @@ describe('readerStore controller', () => {
     expect(store.getState().items).toHaveLength(0);
   });
 });
+
+test('waits for the first four page downloads before showing the chapter', async () => {
+  const pending: (() => void)[] = [];
+  const download = jest.fn(
+    (_: string) => new Promise<void>(resolve => pending.push(resolve)),
+  );
+  const store = createReaderStore({ mode: 'rtl' }, download);
+  const opening = store
+    .getState()
+    .loadChapter(
+      makeAtHomeClient(['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']),
+      'ch-1',
+    );
+  await Promise.resolve();
+  expect(download.mock.calls.map(([url]) => url.split('/').pop())).toEqual([
+    '1.jpg',
+    '2.jpg',
+    '3.jpg',
+    '4.jpg',
+  ]);
+  expect(store.getState().isLoading).toBe(true);
+  expect(store.getState().items).toHaveLength(0);
+  pending.forEach(resolve => resolve());
+  await opening;
+  expect(store.getState().isLoading).toBe(false);
+  expect(store.getState().items).toHaveLength(6);
+});
+
+test('respects the configured preload count and opens even if an image fails', async () => {
+  const download = jest.fn(async () => {
+    throw new Error('Image unavailable');
+  });
+  const store = createReaderStore({ preloadPages: 2 }, download);
+  await store.getState().loadChapter(makeAtHomeClient(), 'ch-1');
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(store.getState().items).toHaveLength(4);
+  expect(store.getState().error).toBeNull();
+
+  store.getState().updateSettings({ preloadPages: 0 });
+  download.mockClear();
+  await store.getState().loadChapter(makeAtHomeClient(), 'ch-2');
+  expect(download).not.toHaveBeenCalled();
+});
+
+test('caps the initial predownload at the number of available pages', async () => {
+  const download = jest.fn(async () => true);
+  const store = createReaderStore({}, download);
+  await store.getState().loadChapter(makeAtHomeClient(['1.jpg']), 'ch-1');
+  expect(download).toHaveBeenCalledTimes(1);
+});

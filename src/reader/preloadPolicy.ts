@@ -1,6 +1,13 @@
-import type { ReaderUiItem } from './types';
+import { DEFAULT_READER_SETTINGS, type ReaderUiItem } from './types';
 
 export const MAX_MEMORY_PRELOAD_PAGES = 10;
+export const READER_PRELOAD_PREFERENCE = 'reader.preloadPages';
+
+export function normalizePreloadAmount(value?: number) {
+  if (value === undefined || !Number.isFinite(value))
+    return DEFAULT_READER_SETTINGS.preloadPages;
+  return Math.max(0, Math.min(Math.trunc(value), MAX_MEMORY_PRELOAD_PAGES));
+}
 
 export interface PreloadWindow {
   readonly startIndex: number;
