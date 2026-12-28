@@ -1,17 +1,30 @@
-# Mira
+<div align="center">
+  <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" alt="Mira app icon" width="144">
 
-Mira is an open-source manga reader built with React Native and TypeScript. It uses MangaDex for manga and chapter data. The React Native application in the repository root is the maintained application.
+  <h1>Mira</h1>
+
+  <p>An open-source manga reader for MangaDex, built with React Native and TypeScript.</p>
+
+  <a href="https://github.com/winnerx0/Mira/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/winnerx0/Mira/total"></a>
+  <a href="https://github.com/winnerx0/Mira/actions/workflows/ci-draft-release.yml"><img alt="Rolling draft CI status" src="https://img.shields.io/github/actions/workflow/status/winnerx0/Mira/ci-draft-release.yml?branch=main"></a>
+  <a href="https://github.com/winnerx0/Mira/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/winnerx0/Mira"></a>
+</div>
+
+## Download
+
+[![Latest stable release](https://img.shields.io/github/v/release/winnerx0/Mira?label=Stable&style=for-the-badge)](https://github.com/winnerx0/Mira/releases/latest)
+
+Mira supports Android 8.0 and later. If you are unsure which APK to choose, download `neko-universal.apk` from the latest release.
 
 ## Features
 
-- Search MangaDex or select **Browse → AniList** to search the AniList catalog.
-- Save manga to a library. Mira stores manga details and covers in its local cache.
-- Read chapters with reader controls, chapter filters, and reading progress.
-- Track manga with AniList. Link an account from Settings → Tracking.
-- Choose manga covers and use themes based on the selected cover.
-- View recent reading activity and manga details, including available AniList information.
-- Open an AniList title and select **Merge MangaDex** to choose a matching edition.
-- Use **Add merge source** on either catalog’s detail screen to link chapters from another source.
+- Search [MangaDex](https://mangadex.org/) and browse the [AniList](https://anilist.co/) catalog.
+- Organize manga into library categories and resume chapters from your reading history.
+- Filter chapters and adjust the reader to suit how you read.
+- Track reading progress with AniList from **Settings → Tracking**.
+- Select a cover from the artwork gallery and personalize the app with light or dark themes.
+- Link an AniList title to its MangaDex edition with **Merge MangaDex**.
+- Use **Add merge source** on manga details to link chapters from multiple supported sources.
 
 ## AniList sign-in
 
@@ -55,6 +68,20 @@ npm test -- --ci
 ```
 
 See the [React Native setup guide](https://reactnative.dev/docs/set-up-your-environment) for platform requirements.
+
+### Release CI
+
+The [rolling draft workflow](.github/workflows/ci-draft-release.yml) runs on pushes to `main` and when a new Git tag is pushed. It checks the app and builds signed Android APKs for the rolling draft.
+
+## Contributors
+
+Thanks to everyone who has contributed to Mira and to the [Neko](https://github.com/nekomangaorg/Neko) project.
+
+[View Mira contributors](https://github.com/winnerx0/Mira/graphs/contributors) · [Report an issue](https://github.com/winnerx0/Mira/issues)
+
+## Disclaimer
+
+Mira is an unofficial reader. It does not host manga and is not affiliated with the content providers it connects to.
 
 ## License
 
