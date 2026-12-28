@@ -165,14 +165,17 @@ jobs:
             echo "Generating initial changelog."
             git log -100 --pretty=format:"- %s (%h)" > release-notes.md
           else
-            chmod +x ./.github/scripts/generate_changelog.sh
             prev_release_sha=$(git rev-list -n 1 "refs/tags/$PREVIOUS_RELEASE")
 
             echo "Previous release SHA: $prev_release_sha"
             echo "Current SHA: $current_sha"
 
-            ./.github/scripts/generate_changelog.sh \
-              "$prev_release_sha" "$current_sha" > release-notes.md
+            if [ "$prev_release_sha" = "$current_sha" ]; then
+              printf 'No new commits since %s.\n' "$PREVIOUS_RELEASE" > release-notes.md
+            else
+              bash ./.github/scripts/generate_changelog.sh \
+                "$prev_release_sha" "$current_sha" > release-notes.md
+            fi
           fi
 
           printf '\n\n%s\n' "$SHA_TABLE" >> release-notes.md
