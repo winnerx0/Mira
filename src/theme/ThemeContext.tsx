@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import { lightPalettes, darkPalettes, type Palette } from './palettes';
 import type { KeyValueStore } from '../data/preferences/store';
 import { PreferenceKeys } from '../data/preferences/keys';
 import { useColorScheme } from 'react-native';
@@ -45,6 +46,10 @@ interface ThemeContextValue {
   readonly mode: ThemeMode;
   readonly colors: ColorScheme;
   readonly isDark: boolean;
+  readonly light: Palette;
+  readonly dark: Palette;
+  readonly setLight: (palette: Palette) => void;
+  readonly setDark: (palette: Palette) => void;
   readonly setMode: (mode: ThemeMode) => void;
 }
 
@@ -54,6 +59,21 @@ export interface ThemeProviderProps {
   readonly storage?: KeyValueStore;
   readonly initialMode?: ThemeMode;
   readonly children: React.ReactNode;
+}
+
+function useSavedPalette(
+  storage: KeyValueStore | undefined,
+  key: string,
+  choices: readonly Palette[],
+) {
+  const [palette, setPalette] = useState(() => {
+    const name = storage?.getString(key);
+    return choices.find(choice => choice.name === name) ?? choices[0];
+  });
+  React.useEffect(() => {
+    storage?.setString(key, palette.name);
+  }, [storage, key, palette]);
+  return [palette, setPalette] as const;
 }
 
 export function ThemeProvider({
@@ -75,15 +95,33 @@ export function ThemeProvider({
     storage?.setString(PreferenceKeys.theme, mode);
   }, [mode, storage]);
 
+  const [light, setLight] = useSavedPalette(
+    storage,
+    PreferenceKeys.lightTheme,
+    lightPalettes,
+  );
+  const [dark, setDark] = useSavedPalette(
+    storage,
+    PreferenceKeys.darkTheme,
+    darkPalettes,
+  );
   const value = useMemo<ThemeContextValue>(() => {
     const resolved = resolveColorScheme(mode, systemScheme);
+    const palette = resolved.isDark ? dark : light;
     return {
       mode,
-      colors: resolved.colors,
+      light,
+      dark,
+      setLight,
+      setDark,
+      colors:
+        mode === 'amoled'
+          ? { ...palette.colors, surface: AmoledColorScheme.surface }
+          : palette.colors,
       isDark: resolved.isDark,
       setMode,
     };
-  }, [mode, systemScheme]);
+  }, [mode, systemScheme, light, dark, setLight, setDark]);
 
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

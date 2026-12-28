@@ -28,69 +28,160 @@ import { clearMangaCache, getMangaCacheSize } from '../manga/libraryCache';
 import { ReaderModes } from '../../reader/ReaderModes';
 import { useReaderStore } from '../../reader/readerStore';
 import { resolveColorScheme, useTheme } from '../../theme/ThemeContext';
-import { Size } from '../../theme/tokens';
+import { lightPalettes, darkPalettes } from '../../theme/palettes';
+import { AmoledColorScheme, Size } from '../../theme/tokens';
 
 const themes = ['system', 'light', 'dark', 'amoled'] as const;
-function ThemeCards() {
+function PaletteChoices({ night }: { night: boolean }) {
   const { t } = useTranslation();
-  const { colors, mode, setMode } = useTheme();
-  const system = useColorScheme();
+  const { colors, mode, light, dark, setLight, setDark } = useTheme();
+  const options = night ? darkPalettes : lightPalettes;
+  const selected = night ? dark : light;
+  const select = night ? setDark : setLight;
+  const title = t(night ? 'dark_theme' : 'light_theme');
   return (
-    <View style={styles.cards}>
-      {themes.map(item => {
-        const palette = resolveColorScheme(item, system).colors;
-        const selected = item === mode;
-        return (
-          <Pressable
-            key={item}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
-            onPress={() => setMode(item)}
-            style={styles.card}
-          >
-            <View
-              style={[
-                styles.preview,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: selected
-                    ? colors.primary
-                    : colors.surfaceVariant,
-                },
-              ]}
+    <View style={styles.paletteRow}>
+      <Text style={[styles.title, { color: colors.onSurface }]}>{title}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.cards}
+        keyboardShouldPersistTaps="handled"
+      >
+        {options.map(option => {
+          const active = selected === option;
+          const palette = option.colors;
+          return (
+            <Pressable
+              key={option.name}
+              onPress={() => select(option)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={title + ', ' + t(option.name)}
+              style={styles.choice}
             >
-              <View
-                style={[styles.line, { backgroundColor: palette.onSurface }]}
-              />
               <View
                 style={[
-                  styles.hero,
-                  { backgroundColor: palette.surfaceVariant },
+                  styles.sample,
+                  {
+                    backgroundColor:
+                      night && mode === 'amoled'
+                        ? AmoledColorScheme.surface
+                        : palette.surface,
+                    borderColor: active ? colors.primary : colors.outline,
+                  },
                 ]}
-              />
-              <View
-                style={[styles.line, { backgroundColor: palette.outline }]}
-              />
-              <View
-                style={[styles.badge, { backgroundColor: palette.primary }]}
               >
-                {selected ? (
-                  <Check size={15} color={palette.onPrimary} />
-                ) : null}
+                <View
+                  style={[
+                    styles.swatch,
+                    { backgroundColor: palette.surfaceVariant },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.sampleDot,
+                      { backgroundColor: palette.primary },
+                    ]}
+                  >
+                    {active ? (
+                      <Check color={palette.onPrimary} size={17} />
+                    ) : null}
+                  </View>
+                  <View
+                    style={[
+                      styles.sampleLine,
+                      { backgroundColor: palette.onSurfaceVariant },
+                    ]}
+                  />
+                </View>
               </View>
-            </View>
-            <Text
-              style={[
-                styles.caption,
-                { color: selected ? colors.primary : colors.onSurface },
-              ]}
-            >
-              {t('mode_' + item)}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <Text
+                style={[
+                  styles.caption,
+                  { color: active ? colors.primary : colors.onSurface },
+                ]}
+              >
+                {t(option.name)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
+  );
+}
+function ThemeCards() {
+  const { t } = useTranslation();
+  const { colors, mode, setMode, light, dark } = useTheme();
+  const system = useColorScheme();
+  return (
+    <>
+      <View style={styles.cards}>
+        {themes.map(item => {
+          const palette = resolveColorScheme(item, system).isDark
+            ? dark.colors
+            : light.colors;
+          const selected = item === mode;
+          return (
+            <Pressable
+              key={item}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              onPress={() => setMode(item)}
+              style={styles.card}
+            >
+              <View
+                style={[
+                  styles.preview,
+                  {
+                    backgroundColor:
+                      item === 'amoled'
+                        ? AmoledColorScheme.surface
+                        : palette.surface,
+                    borderColor: selected
+                      ? colors.primary
+                      : colors.surfaceVariant,
+                  },
+                ]}
+              >
+                <View
+                  style={[styles.line, { backgroundColor: palette.onSurface }]}
+                />
+                <View
+                  style={[
+                    styles.hero,
+                    { backgroundColor: palette.surfaceVariant },
+                  ]}
+                />
+                <View
+                  style={[styles.line, { backgroundColor: palette.outline }]}
+                />
+                <View
+                  style={[styles.badge, { backgroundColor: palette.primary }]}
+                >
+                  {selected ? (
+                    <Check size={15} color={palette.onPrimary} />
+                  ) : null}
+                </View>
+              </View>
+              <Text
+                style={[
+                  styles.caption,
+                  { color: selected ? colors.primary : colors.onSurface },
+                ]}
+              >
+                {t('mode_' + item)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {mode === 'light' || mode === 'system' ? (
+        <PaletteChoices night={false} />
+      ) : null}
+      {mode !== 'light' ? <PaletteChoices night /> : null}
+    </>
   );
 }
 export function SettingsScreen() {
@@ -271,6 +362,30 @@ const styles = StyleSheet.create({
   switch: { position: 'absolute', right: Size.medium, top: Size.medium },
   title: { fontSize: 16, fontWeight: '500' },
   description: { fontSize: 13, marginTop: 3, lineHeight: 18 },
+  paletteRow: { gap: Size.small },
+  choice: { width: 94, gap: Size.small },
+  sample: {
+    borderRadius: Size.medium,
+    borderWidth: 2,
+    padding: Size.small,
+    height: 64,
+    justifyContent: 'center',
+  },
+  swatch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Size.extraSmall,
+    borderRadius: Size.large,
+    gap: Size.extraSmall,
+  },
+  sampleDot: {
+    height: 26,
+    width: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sampleLine: { height: 4, width: 23, borderRadius: 2 },
   cards: { flexDirection: 'row', gap: Size.small },
   card: { flex: 1, gap: Size.small },
   caption: { fontSize: 12, textAlign: 'center', fontWeight: '500' },
