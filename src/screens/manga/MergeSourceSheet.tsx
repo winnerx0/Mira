@@ -20,12 +20,26 @@ import { Size } from '../../theme/tokens';
 
 interface Props {
   title: string;
+  alternateTitles?: readonly string[];
   sources: readonly LinkedSource[];
   onToggle: (source: LinkedSource) => void;
   onClose: () => void;
 }
 
-export function MergeSourceSheet({ title, sources, onToggle, onClose }: Props) {
+function normalizedTitle(title: string) {
+  return title
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+export function MergeSourceSheet({
+  title,
+  alternateTitles,
+  sources,
+  onToggle,
+  onClose,
+}: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const [query, setQuery] = useState(title);
@@ -40,14 +54,22 @@ export function MergeSourceSheet({ title, sources, onToggle, onClose }: Props) {
     const controller = new AbortController();
     searchMergeSource(search.type, search.query, controller.signal).then(
       matches => {
-        if (!controller.signal.aborted) setResult(matches);
+        if (controller.signal.aborted) return;
+        const names = new Set(
+          [title, ...(alternateTitles ?? [])]
+            .map(normalizedTitle)
+            .filter(Boolean),
+        );
+        setResult(
+          matches.filter(match => names.has(normalizedTitle(match.title))),
+        );
       },
       () => {
         if (!controller.signal.aborted) setResult('failed');
       },
     );
     return () => controller.abort();
-  }, [search]);
+  }, [search, title, alternateTitles]);
 
   function submit(type: MergeTypeId) {
     setResult('loading');

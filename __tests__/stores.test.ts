@@ -1,4 +1,12 @@
+import { browseAniList, dexLinkKey } from '../src/data/trackers/aniListCatalog';
+import { refreshManga } from '../src/screens/manga/refreshManga';
+import { useRecents } from '../src/screens/feed/recents';
 import {
+  loadMergedPages,
+  mergedChapterLocation,
+} from '../src/data/sources/merged/reader';
+import {
+  readLibraryCache,
   clearMangaCache,
   getMangaCacheSize,
 } from '../src/screens/manga/libraryCache';
@@ -365,4 +373,94 @@ test('library refresh includes hidden titles, continues after failures and skips
     dateAdded: 42,
   });
   expect(keyValueStore.getString('library.cache.m-1')).toBeDefined();
+});
+
+describe('AniList and merged chapters', () => {
+  const media = {
+    id: 43,
+    title: { english: 'Sky', romaji: 'Sora' },
+    coverImage: { large: 'cover' },
+    isAdult: false,
+  };
+  afterEach(() => {
+    jest.restoreAllMocks();
+    useRecents.setState({ updates: [], history: [] });
+  });
+
+  test('catalog keeps AniList identity and excludes adult entries', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          Page: { media: [media, { ...media, id: 44, isAdult: true }] },
+        },
+      }),
+    } as Response);
+    const rows = await browseAniList('Sky', new AbortController().signal);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 'anilist-43',
+      aniListId: 43,
+      title: 'Sky',
+      alternateTitles: ['Sora'],
+      coverUrl: 'cover',
+    });
+  });
+
+  test('a pending refresh from a replaced link cannot overwrite cached chapters', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { Media: media } }),
+    } as Response);
+    const id = 'anilist-43';
+    const storage = createMemoryKeyValueStore();
+    const repo = createMemoryMangaRepository();
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const original = makeFakeClient();
+    const client = makeFakeClient({
+      viewChapters: async (series, langs) => {
+        if (series === 'old') await wait;
+        const result = await original.viewChapters(series, langs);
+        return result.map(page => ({
+          ...page,
+          data: page.data.map(chapter => ({ ...chapter, id: series })),
+        }));
+      },
+    });
+    storage.setString(dexLinkKey(id), 'old');
+    const first = refreshManga(client, id, repo, storage);
+    storage.setString(dexLinkKey(id), 'new');
+    const second = await refreshManga(client, id, repo, storage);
+    release();
+    await first;
+    expect(readLibraryCache(storage, id)?.chapters[0].id).toBe('new');
+    if (second.isErr() || second.value.chapters.isErr())
+      throw Error('Refresh failed');
+    const { manga, chapters } = second.value;
+    const { addChapters, open } = useRecents.getState();
+    addChapters(manga, chapters.value);
+    open('new', id);
+    addChapters({ ...manga, id: 'dex' }, chapters.value);
+    expect(useRecents.getState().updates).toHaveLength(1);
+    open('new', id);
+    expect(useRecents.getState().history[0].mangaId).toBe(id);
+    open('new', 'dex');
+    expect(useRecents.getState().history[0].mangaId).toBe('dex');
+  });
+
+  test('merged page URLs resolve root and protocol relative images', async () => {
+    const source = mergedChapterLocation('weebcentral:ABC');
+    if (!source) throw Error('Missing source');
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () =>
+        '<section><img src="/pages/1.jpg"><img src="//cdn.example.org/2.jpg"></section>',
+    } as Response);
+    expect(await loadMergedPages(source, new AbortController().signal)).toEqual(
+      [source.base + '/pages/1.jpg', 'https://cdn.example.org/2.jpg'],
+    );
+  });
 });

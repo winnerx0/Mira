@@ -1,3 +1,4 @@
+import { browseAniList } from '../../data/trackers/aniListCatalog';
 import { create } from 'zustand';
 
 import type { MangaDexClient } from '../../data/network/mangadex/mangaDexClient';
@@ -6,7 +7,7 @@ import {
   type MangaSummary,
 } from '../../data/network/mangadex/mappers';
 
-export type BrowseMode = 'popular' | 'recent' | 'search';
+export type BrowseMode = 'popular' | 'recent' | 'search' | 'anilist';
 
 export interface BrowseState {
   readonly mode: BrowseMode;
@@ -25,6 +26,7 @@ export interface BrowseState {
 }
 
 export function createBrowseStore() {
+  let active: AbortController | undefined;
   return create<BrowseState>((set, get) => ({
     mode: 'popular',
     query: '',
@@ -39,7 +41,20 @@ export function createBrowseStore() {
     async load(client, overrideMode, overrideQuery) {
       const mode = overrideMode ?? get().mode;
       const query = (overrideQuery ?? get().query).trim();
-      set({ mode, query, isLoading: true, error: null });
+      active?.abort();
+      const job = new AbortController();
+      active = job;
+      set({ mode, query, isLoading: true, error: null, results: [] });
+      if (mode === 'anilist') {
+        try {
+          const results = await browseAniList(query, job.signal);
+          if (!job.signal.aborted) set({ results, isLoading: false });
+        } catch {
+          if (!job.signal.aborted)
+            set({ error: 'anilist_error', isLoading: false });
+        }
+        return;
+      }
 
       const result =
         mode === 'popular'
@@ -55,6 +70,7 @@ export function createBrowseStore() {
               contentRating: ['safe', 'suggestive'],
             });
 
+      if (job.signal.aborted) return;
       if (result.isErr()) {
         set({ isLoading: false, error: result.error.message });
         return;

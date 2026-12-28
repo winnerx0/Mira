@@ -31,8 +31,33 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { useTranslation } from 'react-i18next';
 import { ReaderModes } from './ReaderModes';
 import type { ReaderUiItem } from './types';
+import { mergedChapterLocation } from '../data/sources/merged/reader';
+import { MergeType } from '../domain/models/enums';
+import { SourceReader } from './SourceReader';
 
 export function ReaderScreen() {
+  const { params } = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
+  const source = mergedChapterLocation(params.chapterId);
+  if (
+    source &&
+    (source.type === MergeType.Comix || source.type === MergeType.Kagane)
+  ) {
+    return (
+      <SourceReader
+        key={params.chapterId}
+        location={source}
+        chapterId={params.chapterId}
+        mangaId={params.mangaId}
+        title={params.title}
+      />
+    );
+  }
+  return <PageReader referer={source && source.base + '/'} />;
+}
+
+function PageReader({ referer }: { referer?: string }) {
+  const imageSource = (uri: string) =>
+    referer ? { uri, headers: { Referer: referer } } : { uri };
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const { t } = useTranslation();
@@ -41,7 +66,7 @@ export function ReaderScreen() {
   const { atHomeClient, keyValueStore } = useServices();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
-  const { chapterId, title } = route.params;
+  const { chapterId, mangaId, title } = route.params;
 
   const items = useReaderStore(state => state.items);
   const currentIndex = useReaderStore(state => state.currentIndex);
@@ -99,8 +124,8 @@ export function ReaderScreen() {
   };
   const loaded = items[0]?.type === 'page' && items[0].chapterId === chapterId;
   useEffect(() => {
-    if (loaded) useRecents.getState().open(chapterId);
-  }, [loaded, chapterId]);
+    if (loaded) useRecents.getState().open(chapterId, mangaId);
+  }, [loaded, chapterId, mangaId]);
   const dimmingOpacity = getDimmingOverlayOpacity(settings.brightnessOffset);
 
   const renderWebtoonItem = ({ item }: { readonly item: ReaderUiItem }) => {
@@ -114,7 +139,7 @@ export function ReaderScreen() {
     return (
       <Pressable accessibilityRole="button" onPress={toggleOverlay}>
         <Image
-          source={{ uri: item.page.imageUrl }}
+          source={imageSource(item.page.imageUrl)}
           resizeMode="contain"
           style={{ width, height: pageHeight }}
         />
@@ -163,7 +188,7 @@ export function ReaderScreen() {
         >
           {activeItem?.type === 'page' ? (
             <Image
-              source={{ uri: activeItem.page.imageUrl }}
+              source={imageSource(activeItem.page.imageUrl)}
               resizeMode="contain"
               style={styles.pageImage}
             />
@@ -195,7 +220,7 @@ export function ReaderScreen() {
           </Text>
         </View>
       ) : null}
-      {showOverlay ? (
+      {showOverlay || error || (!items.length && !isLoading) ? (
         <>
           <View
             style={[

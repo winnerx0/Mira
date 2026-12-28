@@ -37,7 +37,13 @@ beforeEach(() => {
   jest
     .mocked(aniListRequest)
     .mockReset()
-    .mockResolvedValue({ Viewer: { name: 'Reader' } });
+    .mockResolvedValue({
+      Viewer: {
+        id: 10,
+        name: 'Reader',
+        mediaListOptions: { scoreFormat: 'POINT_10' },
+      },
+    });
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -49,7 +55,7 @@ test('validates the viewer once and clears credentials on logout', async () => {
   expect(await finishAniListLogin(stores, callback)).toBeUndefined();
   expect(aniListRequest).toHaveBeenCalledTimes(1);
   expect(aniListRequest).toHaveBeenCalledWith(
-    '{Viewer{name}}',
+    '{Viewer{id name mediaListOptions{scoreFormat}}}',
     {},
     { token: 'test=' },
   );

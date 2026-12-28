@@ -1,3 +1,8 @@
+import {
+  aniListSummary,
+  isAniList,
+  dexLinkKey,
+} from '../../data/trackers/aniListCatalog';
 import { err, ok, type Result } from 'neverthrow';
 import { createAppError, type AppError } from '../../core/result';
 import type { MangaRepository } from '../../data/database/repositories/mangaRepository';
@@ -66,14 +71,27 @@ async function download(
   repository: MangaRepository,
   storage: KeyValueStore | undefined,
   languages: readonly string[],
+  linkedId?: string,
 ): Promise<Result<Snapshot, AppError>> {
   try {
+    const catalog = isAniList(id);
+    const chapterId = catalog ? linkedId : id;
     const [details, chapters] = await Promise.all([
-      client.viewManga(id),
-      fetchChapters(client, id, languages),
+      catalog
+        ? aniListSummary(id).then(manga => ok(manga))
+        : client
+            .viewManga(id)
+            .then(result =>
+              result.map(response =>
+                mapMangaDtoToSummary(response.data, '512'),
+              ),
+            ),
+      chapterId
+        ? fetchChapters(client, chapterId, languages)
+        : ok<ChapterSummary[]>([]),
     ]);
     if (details.isErr()) return err(details.error);
-    const manga = mapMangaDtoToSummary(details.value.data, '512');
+    const manga = details.value;
     if (manga.id !== id)
       return err(createAppError('parse', 'Unexpected manga ID'));
     if (chapters.isOk()) {
@@ -82,7 +100,8 @@ async function download(
         mangaMetadata(manga),
       );
       if (saved.isErr()) return err(saved.error);
-      writeLibraryCache(storage, manga, chapters.value);
+      if (!catalog || storage?.getString(dexLinkKey(id)) === linkedId)
+        writeLibraryCache(storage, manga, chapters.value);
     }
     return ok({ manga, chapters });
   } catch (cause) {
@@ -106,12 +125,20 @@ export function refreshManga(
   const requests =
     pending.get(client) ?? new Map<string, ReturnType<typeof download>>();
   pending.set(client, requests);
-  const key = JSON.stringify([id, languages]);
+  const linkedId = isAniList(id)
+    ? storage?.getString(dexLinkKey(id))
+    : undefined;
+  const key = JSON.stringify([id, languages, linkedId]);
   const current = requests.get(key);
   if (current) return current;
-  const request = download(client, id, repository, storage, languages).finally(
-    () => requests.delete(key),
-  );
+  const request = download(
+    client,
+    id,
+    repository,
+    storage,
+    languages,
+    linkedId,
+  ).finally(() => requests.delete(key));
   requests.set(key, request);
   return request;
 }

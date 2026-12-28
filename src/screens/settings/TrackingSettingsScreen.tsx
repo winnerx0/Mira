@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useServices } from '../../app/ServiceContext';
 import {
   cancelAniListLogin,
+  getAniListScoreScale,
   getAniListViewer,
   logoutAniList,
   startAniListLogin,
@@ -66,12 +67,21 @@ export function TrackingSettingsScreen({
         accessibilityRole="header"
         style={[styles.title, { color: colors.onSurface }]}
       >
-        AniList
+        {t('anilist')}
       </Text>
       {name ? (
-        <Text style={{ color: colors.onSurface }}>
-          {t('anilist_connected', { name })}
-        </Text>
+        <>
+          <Text style={{ color: colors.onSurface }}>
+            {t('anilist_connected', { name })}
+          </Text>
+          {services.keyValueStore.getString('anilist.scoreFormat') ? (
+            <Text style={{ color: colors.onSurfaceVariant }}>
+              {t('anilist_score_scale', {
+                max: getAniListScoreScale(services),
+              })}
+            </Text>
+          ) : null}
+        </>
       ) : null}
       <Button
         disabled={busy}

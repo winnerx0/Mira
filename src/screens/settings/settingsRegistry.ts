@@ -56,14 +56,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     title: 'Merge Sources',
     description:
       'Toonily, Weeb Central, Comix, Atsumaru, Kagane, MangaBall, Project Suki',
-    keywords: [
-      'komga',
-      'suwayomi',
-      'comix',
-      'weebcentral',
-      'kagane',
-      'toonily',
-    ],
+    keywords: ['comix', 'weebcentral', 'kagane', 'toonily'],
   },
   {
     id: 'data_storage',
