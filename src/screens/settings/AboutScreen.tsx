@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -14,7 +15,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
 import { version } from '../../../package.json';
 
-const repository = 'https://github.com/winnerx0/Neko';
+const repository = 'https://github.com/winnerx0/Mira';
 
 export function AboutScreen() {
   const { colors } = useTheme();
@@ -25,7 +26,11 @@ export function AboutScreen() {
       contentContainerStyle={styles.content}
     >
       <View style={[styles.hero, { backgroundColor: colors.surfaceVariant }]}>
-        <Text style={[styles.mark, { color: colors.primary }]}>M</Text>
+        <Image
+          source={require('../../assets/mira-logo.png')}
+          style={styles.mark}
+          accessible={false}
+        />
         <Text
           accessibilityRole="header"
           style={[styles.title, { color: colors.onSurface }]}
@@ -80,10 +85,9 @@ const styles = StyleSheet.create({
     gap: Size.small,
   },
   mark: {
-    fontFamily: 'serif',
-    fontWeight: '900',
-    fontStyle: 'italic',
-    fontSize: 68,
+    width: 96,
+    height: 96,
+    borderRadius: Size.large,
   },
   title: { fontSize: 27, fontWeight: '700' },
   link: {
