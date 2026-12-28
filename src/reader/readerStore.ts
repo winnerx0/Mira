@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Image } from 'react-native';
 import {
   loadMergedPages,
   mergedChapterLocation,
@@ -10,7 +11,7 @@ import {
   type AtHomeClient,
 } from '../data/network/mangadex/atHomeClient';
 import { resolveTapAction, type NavigationRegion } from './navigation';
-import { computePreloadWindow } from './preloadPolicy';
+import { computePreloadWindow, normalizePreloadAmount } from './preloadPolicy';
 import {
   DEFAULT_READER_SETTINGS,
   type ReaderSettings,
@@ -52,12 +53,40 @@ function computePreload(
   }).urls;
 }
 
+type PreloadImage = (url: string, referer?: string) => Promise<unknown>;
+
+function preloadChapterStart(
+  urls: readonly string[],
+  preloadImage: PreloadImage,
+  signal: AbortSignal,
+  referer?: string,
+) {
+  return new Promise<void>(resolve => {
+    if (signal.aborted || !urls.length) {
+      resolve();
+      return;
+    }
+    const finish = () => {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timeout = setTimeout(finish, 8000);
+    signal.addEventListener('abort', finish, { once: true });
+    Promise.allSettled(urls.map(async url => preloadImage(url, referer))).then(
+      finish,
+    );
+  });
+}
+
 export function createReaderStore(
   initialSettings: Partial<ReaderSettings> = {},
+  preloadImage?: PreloadImage,
 ) {
   const defaultSettings: ReaderSettings = {
     ...DEFAULT_READER_SETTINGS,
     ...initialSettings,
+    preloadPages: normalizePreloadAmount(initialSettings.preloadPages),
   };
 
   let request: AbortController | undefined;
@@ -118,6 +147,15 @@ export function createReaderStore(
         return;
       }
       if (signal.aborted) return;
+      if (preloadImage) {
+        await preloadChapterStart(
+          urls.slice(0, get().settings.preloadPages),
+          preloadImage,
+          signal,
+          source && source.base + '/',
+        );
+      }
+      if (signal.aborted) return;
       const settings = get().settings;
       const items: ReaderUiItem[] = urls.map((imageUrl, index) => ({
         type: 'page',
@@ -176,7 +214,14 @@ export function createReaderStore(
     },
 
     updateSettings(patch) {
-      const nextSettings: ReaderSettings = { ...get().settings, ...patch };
+      const current = get().settings;
+      const nextSettings: ReaderSettings = {
+        ...current,
+        ...patch,
+        preloadPages: normalizePreloadAmount(
+          patch.preloadPages ?? current.preloadPages,
+        ),
+      };
       const { currentIndex, items } = get();
       set({
         settings: nextSettings,
@@ -221,4 +266,8 @@ export function createReaderStore(
   }));
 }
 
-export const useReaderStore = createReaderStore();
+export const useReaderStore = createReaderStore({}, (url, referer) =>
+  referer
+    ? Image.getSizeWithHeaders(url, { Referer: referer })
+    : Image.prefetch(url),
+);

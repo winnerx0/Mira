@@ -5,6 +5,11 @@ import type {
 } from '../../data/network/mangadex/mappers';
 
 const cachePrefix = 'library.cache.';
+export const recentsUpdatesCacheKey = 'recents.updates';
+
+function isCacheKey(key: string) {
+  return key.startsWith(cachePrefix) || key === recentsUpdatesCacheKey;
+}
 
 interface Entry {
   readonly manga: MangaSummary;
@@ -39,7 +44,7 @@ export function writeLibraryCache(
 export function getMangaCacheSize(storage: KeyValueStore): number {
   let bytes = 0;
   for (const key of storage.getAllKeys()) {
-    if (!key.startsWith(cachePrefix)) continue;
+    if (!isCacheKey(key)) continue;
     for (const character of storage.getString(key) ?? '') {
       const code = character.codePointAt(0)!;
       bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
@@ -50,6 +55,6 @@ export function getMangaCacheSize(storage: KeyValueStore): number {
 
 export function clearMangaCache(storage: KeyValueStore) {
   for (const key of storage.getAllKeys()) {
-    if (key.startsWith(cachePrefix)) storage.delete(key);
+    if (isCacheKey(key)) storage.delete(key);
   }
 }

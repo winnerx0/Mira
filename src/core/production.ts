@@ -1,3 +1,7 @@
+import {
+  normalizePreloadAmount,
+  READER_PRELOAD_PREFERENCE,
+} from '../reader/preloadPolicy';
 import { useReaderStore } from '../reader/readerStore';
 import {
   initializeSchemaV46,
@@ -24,6 +28,9 @@ export async function openServices() {
           ? mode
           : 'ltr',
       dataSaver: keyValueStore.getBoolean('reader.saver') ?? false,
+      preloadPages: normalizePreloadAmount(
+        keyValueStore.getNumber(READER_PRELOAD_PREFERENCE),
+      ),
     });
     return createServiceContainer({
       keyValueStore,

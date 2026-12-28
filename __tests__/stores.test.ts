@@ -463,4 +463,24 @@ describe('AniList and merged chapters', () => {
       [source.base + '/pages/1.jpg', 'https://cdn.example.org/2.jpg'],
     );
   });
+  test('Weeb Central page fragments support lazy images and srcset without a section', async () => {
+    const source = mergedChapterLocation('weebcentral:ABC')!;
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () =>
+        '<img data-src="/pages/1.jpg" src="data:image/png;base64,a"><img srcset="//cdn.example.org/2-small.jpg 320w, //cdn.example.org/2.jpg 960w">',
+    } as Response);
+    const { signal } = new AbortController();
+    expect(await loadMergedPages(source, signal)).toEqual([
+      source.base + '/pages/1.jpg',
+      'https://cdn.example.org/2.jpg',
+    ]);
+    expect(fetch).toHaveBeenCalledWith(
+      source.base + source.path + '/images?reading_style=long_strip',
+      {
+        signal,
+        headers: { Referer: source.base + source.path, 'HX-Request': 'true' },
+      },
+    );
+  });
 });
