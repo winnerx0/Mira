@@ -4,14 +4,17 @@ on:
   push:
     branches:
       - main
+    tags:
+      - '**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: true
 
 jobs:
   js_checks:
     name: RN Typecheck, Lint & Unit Tests
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -170,7 +173,7 @@ jobs:
             echo "Previous release SHA: $prev_release_sha"
             echo "Current SHA: $current_sha"
 
-            if [ "$prev_release_sha" = "$current_sha" ]; then
+            if git merge-base --is-ancestor "$current_sha" "$prev_release_sha"; then
               printf 'No new commits since %s.\n' "$PREVIOUS_RELEASE" > release-notes.md
             else
               bash ./.github/scripts/generate_changelog.sh \
