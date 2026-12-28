@@ -4,13 +4,18 @@ Mira is an open-source manga reader built with React Native and TypeScript. It u
 
 ## Features
 
-- Browse and search manga from MangaDex and the supported public sources.
+- Search MangaDex or select **Browse → AniList** to search the AniList catalog.
 - Save manga to a library. Mira stores manga details and covers in its local cache.
 - Read chapters with reader controls, chapter filters, and reading progress.
 - Track manga with AniList. Link an account from Settings → Tracking.
 - Choose manga covers and use themes based on the selected cover.
 - View recent reading activity and manga details, including available AniList information.
-- Search supported Komga or Suwayomi servers from Browse → Sources.
+- Open an AniList title and select **Merge MangaDex** to choose a matching edition.
+- Use **Add merge source** on either catalog’s detail screen to link chapters from another source.
+
+## AniList sign-in
+
+Mira uses the AniList client ID in `app.json`. Register `mira://anilist-auth` as the redirect URI for that client. Public catalog searches work without signing in.
 
 ## Development
 

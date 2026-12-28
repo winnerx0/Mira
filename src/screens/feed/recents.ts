@@ -19,7 +19,7 @@ interface Recents {
     manga: MangaSummary,
     chapters: readonly ChapterSummary[],
   ) => void;
-  open: (id: string) => void;
+  open: (id: string, mangaId?: string) => void;
 }
 
 export const useRecents = create<Recents>(set => ({
@@ -27,28 +27,33 @@ export const useRecents = create<Recents>(set => ({
   history: [],
   addChapters: (manga, chapters) =>
     set(state => {
-      const entries = chapters.map(chapter => ({
-        id: chapter.id,
-        mangaId: manga.id,
-        series: manga.title,
-        cover: manga.coverUrl,
-        title: chapter.title,
-        time: Date.parse(chapter.readableAt) || 0,
-      }));
+      const entries = new Map<string, Entry>();
+      for (const chapter of chapters) {
+        entries.set(chapter.id, {
+          id: chapter.id,
+          mangaId: manga.id,
+          series: manga.title,
+          cover: manga.coverUrl,
+          title: chapter.title,
+          time: Date.parse(chapter.readableAt) || 0,
+        });
+      }
       return {
         updates: [
-          ...entries,
-          ...state.updates.filter(e => e.mangaId !== manga.id),
+          ...entries.values(),
+          ...state.updates.filter(
+            e => e.mangaId !== manga.id && !entries.has(e.id),
+          ),
         ]
           .sort((a, b) => b.time - a.time)
           .slice(0, 300),
       };
     }),
-  open: id =>
+  open: (id, mangaId) =>
     set(state => {
-      const entry =
-        state.updates.find(e => e.id === id) ??
-        state.history.find(e => e.id === id);
+      const matches = (entry: Entry) =>
+        entry.id === id && (mangaId === undefined || entry.mangaId === mangaId);
+      const entry = state.updates.find(matches) ?? state.history.find(matches);
       if (!entry) return state;
       return {
         history: [

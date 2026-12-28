@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import {
+  loadMergedPages,
+  mergedChapterLocation,
+} from '../data/sources/merged/reader';
+import i18n from '../i18n';
 
 import {
   buildAtHomePageUrls,
@@ -55,6 +60,7 @@ export function createReaderStore(
     ...initialSettings,
   };
 
+  let request: AbortController | undefined;
   return create<ReaderState>((set, get) => ({
     chapterId: null,
     items: [],
@@ -71,6 +77,9 @@ export function createReaderStore(
       title = 'End of Chapter',
       forcePort443 = false,
     ) {
+      request?.abort();
+      request = new AbortController();
+      const { signal } = request;
       set({
         chapterId,
         isLoading: true,
@@ -80,14 +89,36 @@ export function createReaderStore(
         preloadUrls: [],
       });
 
-      const res = await client.getAtHomeServer(chapterId, forcePort443);
-      if (res.isErr()) {
-        set({ isLoading: false, error: res.error.message });
+      const source = mergedChapterLocation(chapterId);
+      let urls: readonly string[];
+      try {
+        if (source) {
+          urls = await loadMergedPages(source, signal);
+        } else {
+          if (/^(merge|weebcentral):/.test(chapterId))
+            throw new Error('Invalid merged chapter');
+          const res = await client.getAtHomeServer(
+            chapterId,
+            forcePort443,
+            signal,
+          );
+          if (signal.aborted) return;
+          if (res.isErr()) {
+            set({ isLoading: false, error: res.error.message });
+            return;
+          }
+          urls = buildAtHomePageUrls(res.value, get().settings.dataSaver);
+        }
+      } catch {
+        if (!signal.aborted)
+          set({
+            isLoading: false,
+            error: i18n.t('reader_chapter_failed') || 'reader_chapter_failed',
+          });
         return;
       }
-
+      if (signal.aborted) return;
       const settings = get().settings;
-      const urls = buildAtHomePageUrls(res.value, settings.dataSaver);
       const items: ReaderUiItem[] = urls.map((imageUrl, index) => ({
         type: 'page',
         key: `${chapterId}:${index}`,
@@ -176,6 +207,7 @@ export function createReaderStore(
     },
 
     reset() {
+      request?.abort();
       set({
         chapterId: null,
         items: [],

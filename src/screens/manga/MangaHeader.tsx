@@ -1,3 +1,7 @@
+import { DexLinkSheet } from './DexLinkSheet';
+import { isAniList, dexLinkKey } from '../../data/trackers/aniListCatalog';
+import { useServices } from '../../app/ServiceContext';
+import { writeLibraryCache } from './libraryCache';
 import { AniListDetails } from './AniListDetails';
 import { CoverGallery } from './CoverGallery';
 import React, { useState } from 'react';
@@ -42,6 +46,7 @@ interface Props {
   onTrack: () => void;
   merged: boolean;
   onMerge: () => void;
+  onReload: () => void;
 }
 
 export function MangaHeader({
@@ -58,15 +63,23 @@ export function MangaHeader({
   onTrack,
   merged,
   onMerge,
+  onReload,
 }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
+  const { keyValueStore } = useServices();
+  const catalog = isAniList(manga.id);
+  const linkKey = dexLinkKey(manga.id);
+  const linked = catalog ? keyValueStore.getString(linkKey) : undefined;
+  const [linking, setLinking] = useState(false);
   const [artwork, setArtwork] = useState(false);
   const [manual, setManual] = useState<boolean>();
   const expanded = wide || (manual ?? !favorite);
   const creators = [...new Set([...manga.authors, ...manga.artists])];
   const details = [
+    catalog ? t('anilist') : MdConstants.name,
+    linked ? MdConstants.name : null,
     manga.year,
     t(manga.status, { defaultValue: manga.status }),
     manga.lastChapter
@@ -176,6 +189,18 @@ export function MangaHeader({
             {t('tracking')}
           </Text>
         </Pressable>
+        {catalog ? (
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.action, { borderColor: colors.outline }]}
+            onPress={() => setLinking(true)}
+          >
+            <GitMerge size={18} color={colors.primary} />
+            <Text style={[styles.actionLabel, { color: colors.onSurface }]}>
+              {linked ? MdConstants.name : t('link_dex')}
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={onMerge}
@@ -186,18 +211,26 @@ export function MangaHeader({
             {t(merged ? 'merged_sources' : 'add_merge_source')}
           </Text>
         </Pressable>
+        {!catalog || linked ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('artwork')}
+            onPress={() => setArtwork(true)}
+            style={[styles.icon, { borderColor: colors.outline }]}
+          >
+            <Images color={colors.primary} size={20} />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('artwork')}
-          onPress={() => setArtwork(true)}
-          style={[styles.icon, { borderColor: colors.outline }]}
-        >
-          <Images color={colors.primary} size={20} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={MdConstants.name}
-          onPress={() => Linking.openURL(MdConstants.baseUrl + manga.url)}
+          accessibilityLabel={catalog ? t('anilist') : MdConstants.name}
+          onPress={() =>
+            Linking.openURL(
+              catalog
+                ? 'https://anilist.co/manga/' + manga.aniListId
+                : MdConstants.baseUrl + manga.url,
+            )
+          }
           style={[styles.icon, { borderColor: colors.outline }]}
         >
           <Globe color={colors.primary} size={20} />
@@ -287,9 +320,25 @@ export function MangaHeader({
         />
         {!wide ? quickButton : null}
       </View>
+      {linking ? (
+        <DexLinkSheet
+          manga={manga}
+          linked={linked}
+          close={() => setLinking(false)}
+          select={id => {
+            setLinking(false);
+            if (id === linked) return;
+            if (cover !== manga.coverUrl) onCover(manga.coverUrl);
+            if (id) keyValueStore.setString(linkKey, id);
+            else keyValueStore.delete(linkKey);
+            writeLibraryCache(keyValueStore, manga, [], !!id);
+            onReload();
+          }}
+        />
+      ) : null}
       {artwork ? (
         <CoverGallery
-          id={manga.id}
+          id={linked ?? manga.id}
           original={manga.coverUrl}
           selected={cover}
           onClose={() => setArtwork(false)}

@@ -1,11 +1,10 @@
+import { dexLinkKey, isAniList } from '../../data/trackers/aniListCatalog';
 import { formatDisplayDate } from '../../i18n/displayDate';
 import { ActionSheet } from '../../components/ActionSheet';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Image,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -41,7 +40,6 @@ import { SurfaceTheme, useTheme } from '../../theme/ThemeContext';
 import { Size } from '../../theme/tokens';
 import { useRecents } from '../feed/recents';
 import {
-  isMergedChapter,
   loadMergeSource,
   readMergeSources,
   sourceKey,
@@ -274,9 +272,9 @@ function MangaDetail({ route, navigation }: Props) {
     />
   );
   useEffect(() => {
-    if (manga?.id === mangaId && !chaptersFailed)
-      useRecents.getState().addChapters(manga, chapters);
-  }, [manga, mangaId, chapters, chaptersFailed]);
+    if (manga?.id === mangaId && (!chaptersFailed || allChapters.length))
+      useRecents.getState().addChapters(manga, allChapters);
+  }, [manga, mangaId, allChapters, chaptersFailed]);
 
   const cachedCover = cover || manga?.coverUrl;
   useEffect(() => {
@@ -284,12 +282,6 @@ function MangaDetail({ route, navigation }: Props) {
   }, [isFavorite, cachedCover]);
 
   const open = (chapter: ChapterSummary) => {
-    if (isMergedChapter(chapter) && chapter.externalUrl) {
-      Linking.openURL(chapter.externalUrl).catch(() =>
-        Alert.alert(t('chapter_link_error')),
-      );
-      return;
-    }
     navigation.navigate('Reader', {
       chapterId: chapter.id,
       mangaId,
@@ -303,6 +295,7 @@ function MangaDetail({ route, navigation }: Props) {
   const header = active ? (
     <MangaHeader
       key={mangaId}
+      onReload={reload}
       manga={active}
       cover={cover || active.coverUrl}
       onCover={url => {
@@ -414,7 +407,12 @@ function MangaDetail({ route, navigation }: Props) {
             style={[styles.icon, { backgroundColor: colors.surface }]}
             onPress={() =>
               Share.share({
-                message: active.title + ' ' + MdConstants.baseUrl + active.url,
+                message:
+                  active.title +
+                  ' ' +
+                  (mangaId.startsWith('anilist-')
+                    ? 'https://anilist.co/manga/' + mangaId.slice(8)
+                    : MdConstants.baseUrl + active.url),
               })
             }
           >
@@ -443,6 +441,7 @@ function MangaDetail({ route, navigation }: Props) {
         {mergeOpen && active ? (
           <MergeSourceSheet
             title={active.title}
+            alternateTitles={active.alternateTitles}
             sources={mergeSources}
             onToggle={toggleMergeSource}
             onClose={() => setMergeOpen(false)}
@@ -638,8 +637,12 @@ function MangaDetail({ route, navigation }: Props) {
                 ) : (
                   <EmptyState
                     title={t(
-                      chapters.length
+                      allChapters.length
                         ? 'no_results_found'
+                        : isAniList(mangaId) &&
+                          !mergeSources.length &&
+                          !keyValueStore.getString(dexLinkKey(mangaId))
+                        ? 'anilist_add_chapter_source'
                         : 'no_chapters_error',
                     )}
                   />
