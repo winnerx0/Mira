@@ -62,7 +62,7 @@ export function ReaderScreen() {
 
 function PageReader({ source }: { source?: ChapterLocation }) {
   const imageSource = (uri: string) =>
-    source && !uri.startsWith('file:')
+    source && !/^(file|content):/.test(uri)
       ? { uri, headers: { Referer: source.base + '/' } }
       : { uri };
   const [useSource, setUseSource] = React.useState(false);

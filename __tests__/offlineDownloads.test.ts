@@ -114,13 +114,16 @@ test('persists complete chapters, opens locally without an At Home request, and 
 
 test('discards a partial download and allows the chapter to be retried', async () => {
   const { downloads, entries, files, queue, wait } = setup();
-  files.download.mockImplementationOnce(async (_url, path) => {
-    entries.add(path);
-    throw new Error('Connection lost');
-  });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    files.download.mockImplementationOnce(async (_url, path) => {
+      entries.add(path);
+      throw new Error('Connection lost');
+    });
+  }
   const failed = wait('error');
   downloads.enqueue(chapter);
   await failed;
+  expect(files.download).toHaveBeenCalledTimes(4);
   expect(await downloads.pages(chapter.chapterId)).toBeUndefined();
   expect([...entries]).toEqual(['/private/downloads']);
 
@@ -129,4 +132,52 @@ test('discards a partial download and allows the chapter to be retried', async (
   await complete;
   expect(queue.getState().queue).toHaveLength(1);
   expect(await downloads.pages(chapter.chapterId)).toHaveLength(2);
+});
+
+test('the chosen folder persists and changing it leaves earlier downloads accessible', async () => {
+  const { storage, files, load } = setup();
+  const chosen = { uri: 'content://storage/tree/Manga', name: 'Manga' };
+  const external = {
+    choose: jest.fn(async () => chosen),
+    mkdir: jest.fn(async (uri: string, name: string) => uri + '/' + name),
+    exists: jest.fn(async () => true),
+    remove: jest.fn(async () => {}),
+    download: jest.fn(
+      async (_url: string, folder: string, index: number) =>
+        folder + '/' + index,
+    ),
+  };
+  const queue = createDownloadStore();
+  const shared = { ...files, external };
+  const downloads = createOfflineDownloads(storage, shared, load, queue);
+  expect(await downloads.chooseFolder()).toEqual(chosen);
+  const complete = new Promise<void>(resolve => {
+    const unsubscribe = queue.subscribe(state => {
+      if (state.queue[0]?.status === 'completed') {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+  external.download.mockRejectedValueOnce(new Error('Connection lost once'));
+  downloads.enqueue(chapter);
+  await complete;
+  expect(external.download).toHaveBeenCalledTimes(3);
+  const pages = await downloads.pages(chapter.chapterId);
+  expect(pages).toEqual([
+    expect.stringContaining(chosen.uri),
+    expect.stringContaining(chosen.uri),
+  ]);
+  const restored = createOfflineDownloads(
+    storage,
+    shared,
+    load,
+    createDownloadStore(),
+  );
+  expect(restored.folder()).toEqual(chosen);
+  restored.resetFolder();
+  expect(restored.folder()).toBeUndefined();
+  expect(await restored.pages(chapter.chapterId)).toEqual(pages);
+  await restored.remove(chapter.chapterId);
+  expect(external.remove).toHaveBeenCalledWith(pages?.[0].replace(/\/0$/, ''));
 });

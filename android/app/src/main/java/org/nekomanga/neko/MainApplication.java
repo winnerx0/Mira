@@ -3,10 +3,12 @@ package org.nekomanga.neko;
 import android.app.Application;
 import com.facebook.react.PackageList;
 import com.facebook.react.ReactApplication;
+import com.facebook.react.ReactPackage;
 import com.facebook.react.ReactHost;
 import com.facebook.react.ReactNativeApplicationEntryPoint;
 import com.facebook.react.defaults.DefaultReactHost;
 import java.util.Collections;
+import java.util.List;
 
 public class MainApplication extends Application implements ReactApplication {
   private ReactHost reactHost;
@@ -14,10 +16,12 @@ public class MainApplication extends Application implements ReactApplication {
   @Override
   public ReactHost getReactHost() {
     if (reactHost == null) {
+      List<ReactPackage> packages = new PackageList(this).getPackages();
+      packages.add(new MiraDownloadFolderPackage());
       reactHost =
           DefaultReactHost.getDefaultReactHost(
               getApplicationContext(),
-              new PackageList(this).getPackages(),
+              packages,
               "index",
               "index.android.bundle",
               null,
