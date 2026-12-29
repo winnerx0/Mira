@@ -24,7 +24,11 @@ export interface DownloadQueueState {
   enqueue(
     item: Omit<DownloadItem, 'status' | 'downloadedPages' | 'error'>,
   ): void;
-  updateProgress(chapterId: string, downloadedPages: number): void;
+  updateProgress(
+    chapterId: string,
+    downloadedPages: number,
+    totalPages?: number,
+  ): void;
   markCompleted(chapterId: string): void;
   markError(chapterId: string, error: string): void;
   pauseAll(): void;
@@ -55,11 +59,17 @@ export function createDownloadStore() {
       });
     },
 
-    updateProgress(chapterId, downloadedPages) {
+    updateProgress(chapterId, downloadedPages, totalPages) {
       set({
         queue: get().queue.map(item =>
           item.chapterId === chapterId
-            ? { ...item, status: 'downloading', downloadedPages, error: null }
+            ? {
+                ...item,
+                status: 'downloading',
+                totalPages: totalPages ?? item.totalPages,
+                downloadedPages,
+                error: null,
+              }
             : item,
         ),
       });

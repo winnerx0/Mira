@@ -1,4 +1,5 @@
 import { ok } from 'neverthrow';
+import type { OfflineDownloads } from '../data/downloads/offlineDownloads';
 
 import { createLogger, type Logger } from './logger';
 import type {
@@ -32,6 +33,7 @@ import {
  */
 export interface ServiceContainer {
   readonly logger: Logger;
+  readonly offlineDownloads?: OfflineDownloads;
   readonly keyValueStore: KeyValueStore;
   readonly preferences: PreferencesHelper;
   readonly secureStore: SecureStore;
@@ -134,6 +136,7 @@ export function createServiceContainer(
 ): ServiceContainer {
   const keyValueStore = overrides.keyValueStore ?? createMemoryKeyValueStore();
   return {
+    offlineDownloads: overrides.offlineDownloads,
     logger: overrides.logger ?? createLogger(),
     keyValueStore,
     preferences:

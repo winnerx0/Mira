@@ -13,6 +13,10 @@ import {
   createKeychainStore,
   createMmkvStore,
 } from '../data/preferences/store';
+import { createOfflineDownloads } from '../data/downloads/offlineDownloads';
+import { createNativeDownloadFiles } from '../data/downloads/nativeDownloadFiles';
+import { createAtHomeClient } from '../data/network/mangadex/atHomeClient';
+import { resolveChapterPages } from '../reader/chapterPages';
 import { createServiceContainer } from './di';
 
 export async function openServices() {
@@ -32,7 +36,20 @@ export async function openServices() {
         keyValueStore.getNumber(READER_PRELOAD_PREFERENCE),
       ),
     });
+    const atHomeClient = createAtHomeClient();
+    const offlineDownloads = createOfflineDownloads(
+      keyValueStore,
+      createNativeDownloadFiles(),
+      chapterId =>
+        resolveChapterPages(
+          atHomeClient,
+          chapterId,
+          useReaderStore.getState().settings.dataSaver,
+        ),
+    );
     return createServiceContainer({
+      atHomeClient,
+      offlineDownloads,
       keyValueStore,
       secureStore: createKeychainStore(),
       mangaRepository: createMangaRepository(db),

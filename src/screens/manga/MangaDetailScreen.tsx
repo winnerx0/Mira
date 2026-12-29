@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Image,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +18,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
+import Download from 'lucide-react-native/icons/download';
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import { canDownloadChapter } from '../../reader/chapterPages';
+import { useDownloadStore } from '../../data/downloads/downloadStore';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import Share2 from 'lucide-react-native/icons/share-2';
 import Search from 'lucide-react-native/icons/search';
@@ -86,7 +93,9 @@ function MangaDetail({ route, navigation }: Props) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const list = useRef<FlatList<ChapterSummary>>(null);
-  const { mangaDexClient, mangaRepository, keyValueStore } = useServices();
+  const { mangaDexClient, mangaRepository, keyValueStore, offlineDownloads } =
+    useServices();
+  const downloads = useDownloadStore(state => state.queue);
   const mergeKey = 'manga.merge.sources.' + mangaId;
   const legacyMergeKey = 'manga.merge.weebcentral.' + mangaId;
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -289,6 +298,61 @@ function MangaDetail({ route, navigation }: Props) {
     });
   };
   const active = manga?.id === mangaId ? manga : null;
+  const downloadStatuses = useMemo(
+    () =>
+      new Map(
+        downloads
+          .filter(item => item.mangaId === mangaId)
+          .map(item => [item.chapterId, item.status]),
+      ),
+    [downloads, mangaId],
+  );
+  function download(chapter: ChapterSummary) {
+    if (!active) return;
+    offlineDownloads?.enqueue({
+      chapterId: chapter.id,
+      mangaId,
+      mangaTitle: active.title,
+      chapterTitle: chapter.title,
+    });
+  }
+  const canDownload = (chapter: ChapterSummary) =>
+    !chapter.isUnavailable && canDownloadChapter(chapter.id);
+  const [downloadsMenu, setDownloadsMenu] = useState(false);
+  const allDownloads = offlineDownloads
+    ? allChapters.filter(
+        chapter =>
+          canDownload(chapter) &&
+          (!downloadStatuses.has(chapter.id) ||
+            downloadStatuses.get(chapter.id) === 'error'),
+      )
+    : [];
+  const unreadDownloads = allDownloads.filter(chapter => !read.has(chapter.id));
+  function queueChapters(batch: readonly ChapterSummary[]) {
+    setDownloadsMenu(false);
+    batch.forEach(download);
+    navigation.navigate('Downloads');
+  }
+  const selectedStatus =
+    selection && downloadStatuses.get(selection.chapter.id);
+  const downloadAction =
+    selection && offlineDownloads && canDownload(selection.chapter)
+      ? selectedStatus && selectedStatus !== 'error'
+        ? {
+            label: t('downloads'),
+            run: () => {
+              setSelection(undefined);
+              navigation.navigate('Downloads');
+            },
+          }
+        : {
+            label: t(selectedStatus === 'error' ? 'retry' : 'download'),
+            run: () => {
+              download(selection.chapter);
+              setSelection(undefined);
+            },
+          }
+      : undefined;
   const compact = collapsed || (!wide && searching) || !active;
   const SortIcon = ascending ? ArrowUp : ArrowDown;
   const SearchIcon = searching ? X : Search;
@@ -418,6 +482,17 @@ function MangaDetail({ route, navigation }: Props) {
           >
             <Share2 size={21} color={colors.onSurface} />
           </Pressable>
+          {offlineDownloads ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('offline_download_options')}
+              accessibilityState={{ expanded: downloadsMenu }}
+              style={[styles.icon, { backgroundColor: colors.surface }]}
+              onPress={() => setDownloadsMenu(true)}
+            >
+              <EllipsisVertical size={21} color={colors.onSurface} />
+            </Pressable>
+          ) : null}
         </>
       ) : null}
     </View>
@@ -438,6 +513,64 @@ function MangaDetail({ route, navigation }: Props) {
           },
         ]}
       >
+        {downloadsMenu && active ? (
+          <Modal
+            transparent
+            animationType="fade"
+            statusBarTranslucent
+            onRequestClose={() => setDownloadsMenu(false)}
+          >
+            <Pressable
+              accessible={false}
+              style={StyleSheet.absoluteFill}
+              onPress={() => setDownloadsMenu(false)}
+            />
+            <View
+              style={[
+                styles.downloadMenu,
+                {
+                  top: top + 48,
+                  right: right + Size.smedium,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.outline,
+                },
+              ]}
+            >
+              {[
+                { label: 'offline_download_all', batch: allDownloads },
+                { label: 'download_unread', batch: unreadDownloads },
+              ].map(({ label, batch }) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="menuitem"
+                  accessibilityState={{ disabled: !batch.length }}
+                  disabled={!batch.length}
+                  onPress={() => queueChapters(batch)}
+                  style={styles.downloadMenuRow}
+                >
+                  <Text
+                    style={{
+                      color: batch.length
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant,
+                    }}
+                  >
+                    {t(label)}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityRole="menuitem"
+                style={styles.downloadMenuRow}
+                onPress={() => queueChapters([])}
+              >
+                <Text style={{ color: colors.onSurface }}>
+                  {t('downloads')}
+                </Text>
+              </Pressable>
+            </View>
+          </Modal>
+        ) : null}
         {mergeOpen && active ? (
           <MergeSourceSheet
             title={active.title}
@@ -450,6 +583,7 @@ function MangaDetail({ route, navigation }: Props) {
         {selection && active ? (
           <ChapterMenu
             selection={selection}
+            downloadAction={downloadAction}
             onClose={() => setSelection(undefined)}
             onBlock={name => blockSource(name, true)}
             onMarkPrevious={value => {
@@ -652,6 +786,18 @@ function MangaDetail({ route, navigation }: Props) {
                 const isRead = read.has(item.id);
                 const Mark = isRead ? CircleCheck : Circle;
                 const date = Date.parse(item.readableAt);
+                const downloadStatus = downloadStatuses.get(item.id);
+                const busy =
+                  downloadStatus === 'queued' ||
+                  downloadStatus === 'downloading';
+                const DownloadIcon =
+                  downloadStatus === 'completed'
+                    ? CircleCheck
+                    : downloadStatus === 'error'
+                    ? RotateCcw
+                    : busy
+                    ? Clock3
+                    : Download;
                 return (
                   <View
                     style={[
@@ -701,6 +847,9 @@ function MangaDetail({ route, navigation }: Props) {
                             ? formatDisplayDate(date, i18n.language, t)
                             : null,
                           item.scanlator,
+                          downloadStatuses.get(item.id) === 'completed'
+                            ? t('downloaded')
+                            : null,
                         ]
                           .filter(Boolean)
                           .join('  ·  ')}
@@ -718,6 +867,33 @@ function MangaDetail({ route, navigation }: Props) {
                     >
                       <Mark size={21} color={colors.primary} />
                     </Pressable>
+                    {offlineDownloads && canDownload(item) ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          t(
+                            downloadStatus === 'completed'
+                              ? 'downloaded'
+                              : downloadStatus === 'error'
+                              ? 'retry'
+                              : busy
+                              ? 'downloading'
+                              : 'download',
+                          ) +
+                          ', ' +
+                          item.title
+                        }
+                        accessibilityState={{ busy }}
+                        style={styles.icon}
+                        onPress={() => {
+                          if (busy || downloadStatus === 'completed')
+                            navigation.navigate('Downloads');
+                          else download(item);
+                        }}
+                      >
+                        <DownloadIcon size={20} color={colors.primary} />
+                      </Pressable>
+                    ) : null}
                   </View>
                 );
               }}
@@ -730,6 +906,19 @@ function MangaDetail({ route, navigation }: Props) {
   );
 }
 const styles = StyleSheet.create({
+  downloadMenu: {
+    position: 'absolute',
+    minWidth: 190,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Size.smedium,
+    paddingVertical: Size.extraSmall,
+    elevation: 4,
+  },
+  downloadMenuRow: {
+    minHeight: Size.huge,
+    justifyContent: 'center',
+    paddingHorizontal: Size.medium,
+  },
   root: { flex: 1, flexDirection: 'row' },
   pane: { flex: 1 },
   split: { maxWidth: 590 },

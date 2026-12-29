@@ -12,6 +12,7 @@ export type RootStackParamList = {
   };
   Categories: undefined;
   Settings: undefined;
+  Downloads: undefined;
   About: undefined;
   TrackingSettings: { login: 'connected' | 'failed' } | undefined;
   Reader: {

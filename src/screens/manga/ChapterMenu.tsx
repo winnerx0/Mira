@@ -32,6 +32,7 @@ interface Props {
   onClose: () => void;
   onMarkPrevious: (read: boolean) => void;
   onBlock: (source: string) => void;
+  downloadAction?: { label: string; run: () => void };
 }
 
 export function ChapterMenu({
@@ -39,6 +40,7 @@ export function ChapterMenu({
   onClose,
   onMarkPrevious,
   onBlock,
+  downloadAction,
 }: Props) {
   const { chapter, x, y } = selection;
   const { t } = useTranslation();
@@ -142,6 +144,9 @@ export function ChapterMenu({
       >
         {page === 'main' ? (
           <>
+            {downloadAction
+              ? row(downloadAction.label, downloadAction.run)
+              : null}
             {row(t('open_in_browser'), () => openLink(false))}
             {row(t('mark_previous_as'), () => setPage('previous'), 'next')}
             {sources.length > 0 &&

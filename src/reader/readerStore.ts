@@ -1,15 +1,9 @@
 import { create } from 'zustand';
 import { Image } from 'react-native';
-import {
-  loadMergedPages,
-  mergedChapterLocation,
-} from '../data/sources/merged/reader';
 import i18n from '../i18n';
-
-import {
-  buildAtHomePageUrls,
-  type AtHomeClient,
-} from '../data/network/mangadex/atHomeClient';
+import type { AtHomeClient } from '../data/network/mangadex/atHomeClient';
+import { resolveChapterPages } from './chapterPages';
+import type { OfflineDownloads } from '../data/downloads/offlineDownloads';
 import { resolveTapAction, type NavigationRegion } from './navigation';
 import { computePreloadWindow, normalizePreloadAmount } from './preloadPolicy';
 import {
@@ -32,6 +26,7 @@ export interface ReaderState {
     chapterId: string,
     title?: string,
     forcePort443?: boolean,
+    offlineDownloads?: OfflineDownloads,
   ): Promise<void>;
   setCurrentIndex(index: number): void;
   nextPage(): void;
@@ -105,6 +100,7 @@ export function createReaderStore(
       chapterId,
       title = 'End of Chapter',
       forcePort443 = false,
+      offlineDownloads,
     ) {
       request?.abort();
       request = new AbortController();
@@ -118,25 +114,32 @@ export function createReaderStore(
         preloadUrls: [],
       });
 
-      const source = mergedChapterLocation(chapterId);
       let urls: readonly string[];
+      let referer: string | undefined;
+      let local = false;
       try {
-        if (source) {
-          urls = await loadMergedPages(source, signal);
+        const downloaded = offlineDownloads
+          ? await offlineDownloads.pages(chapterId)
+          : undefined;
+        if (signal.aborted) return;
+        if (downloaded) {
+          local = true;
+          urls = downloaded;
         } else {
-          if (/^(merge|weebcentral):/.test(chapterId))
-            throw new Error('Invalid merged chapter');
-          const res = await client.getAtHomeServer(
+          const result = await resolveChapterPages(
+            client,
             chapterId,
-            forcePort443,
+            () => get().settings.dataSaver,
             signal,
+            forcePort443,
           );
           if (signal.aborted) return;
-          if (res.isErr()) {
-            set({ isLoading: false, error: res.error.message });
+          if (!result.urls) {
+            set({ isLoading: false, error: result.error });
             return;
           }
-          urls = buildAtHomePageUrls(res.value, get().settings.dataSaver);
+          urls = result.urls;
+          referer = result.referer;
         }
       } catch {
         if (!signal.aborted)
@@ -147,12 +150,12 @@ export function createReaderStore(
         return;
       }
       if (signal.aborted) return;
-      if (preloadImage) {
+      if (preloadImage && !local) {
         await preloadChapterStart(
           urls.slice(0, get().settings.preloadPages),
           preloadImage,
           signal,
-          source && source.base + '/',
+          referer,
         );
       }
       if (signal.aborted) return;

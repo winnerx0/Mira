@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { useServices } from '../../app/ServiceContext';
+import { ActionSheet } from '../../components/ActionSheet';
 import { SearchBar } from '../../components/SearchBar';
 import { useRecents } from '../feed/recents';
 import { SettingsButton } from './SettingsButton';
@@ -199,7 +201,21 @@ export function SettingsScreen() {
   };
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { keyValueStore: store } = useServices();
+  const { keyValueStore: store, offlineDownloads } = useServices();
+  const [folder, setFolder] = useState(() => offlineDownloads?.folder());
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [choosingFolder, setChoosingFolder] = useState(false);
+  async function chooseFolder() {
+    setFolderOpen(false);
+    setChoosingFolder(true);
+    try {
+      setFolder(await offlineDownloads?.chooseFolder());
+    } catch {
+      Alert.alert(t('offline_folder_error'));
+    } finally {
+      setChoosingFolder(false);
+    }
+  }
   const [cacheSize, setCacheSize] = useState(0);
   const cacheLabel = formatCacheSize(cacheSize, i18n.language);
   useFocusEffect(
@@ -299,6 +315,25 @@ export function SettingsScreen() {
       description: 'tracking_help',
       action: () => navigation.navigate('TrackingSettings'),
     },
+    ...(offlineDownloads
+      ? [
+          {
+            icon: CloudDownload,
+            title: 'downloads',
+            action: () => navigation.navigate('Downloads'),
+          },
+        ]
+      : []),
+    ...(offlineDownloads?.canChangeFolder
+      ? [
+          {
+            icon: Folder,
+            title: 'offline_download_folder',
+            description: 'offline_current_folder',
+            action: () => setFolderOpen(true),
+          },
+        ]
+      : []),
     {
       icon: Folder,
       title: 'manga_cache',
@@ -367,6 +402,7 @@ export function SettingsScreen() {
                     >
                       {t(description, {
                         size: cacheLabel,
+                        folder: folder?.name ?? t('offline_app_folder'),
                       })}
                     </Text>
                   ) : null}
@@ -381,6 +417,40 @@ export function SettingsScreen() {
           </View>
         ),
       )}
+      {folderOpen ? (
+        <ActionSheet onClose={() => setFolderOpen(false)}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: colors.onSurface }]}
+          >
+            {t('offline_download_folder')}
+          </Text>
+          <Text style={{ color: colors.onSurfaceVariant }}>
+            {t('offline_current_folder', {
+              folder: folder?.name ?? t('offline_app_folder'),
+            })}
+          </Text>
+          <Text style={{ color: colors.onSurfaceVariant }}>
+            {t('offline_folder_hint')}
+          </Text>
+          <SettingsButton
+            label={t('offline_choose_folder')}
+            disabled={choosingFolder}
+            onPress={chooseFolder}
+          />
+          {folder ? (
+            <SettingsButton
+              label={t('offline_restore_folder')}
+              disabled={choosingFolder}
+              onPress={() => {
+                offlineDownloads?.resetFolder();
+                setFolder(undefined);
+                setFolderOpen(false);
+              }}
+            />
+          ) : null}
+        </ActionSheet>
+      ) : null}
       {!sections.length ? (
         <Text style={[styles.caption, { color: colors.onSurface }]}>
           {t('no_results_found')}
