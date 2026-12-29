@@ -62,7 +62,9 @@ export function ReaderScreen() {
 
 function PageReader({ source }: { source?: ChapterLocation }) {
   const imageSource = (uri: string) =>
-    source ? { uri, headers: { Referer: source.base + '/' } } : { uri };
+    source && !uri.startsWith('file:')
+      ? { uri, headers: { Referer: source.base + '/' } }
+      : { uri };
   const [useSource, setUseSource] = React.useState(false);
   const openSource =
     source?.type === MergeType.WeebCentral
@@ -76,7 +78,7 @@ function PageReader({ source }: { source?: ChapterLocation }) {
   const { t } = useTranslation();
   const scroll = React.useRef<FlatList<ReaderUiItem>>(null);
   const [trackWidth, setTrackWidth] = React.useState(0);
-  const { atHomeClient, keyValueStore } = useServices();
+  const { atHomeClient, keyValueStore, offlineDownloads } = useServices();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
   const { chapterId, mangaId, title } = route.params;
@@ -96,11 +98,11 @@ function PageReader({ source }: { source?: ChapterLocation }) {
   const reset = useReaderStore(state => state.reset);
 
   useEffect(() => {
-    loadChapter(atHomeClient, chapterId, title);
+    loadChapter(atHomeClient, chapterId, title, false, offlineDownloads);
     return () => {
       reset();
     };
-  }, [atHomeClient, chapterId, loadChapter, reset, title]);
+  }, [atHomeClient, chapterId, loadChapter, offlineDownloads, reset, title]);
 
   const onCanvasPress = useCallback(
     (event: GestureResponderEvent) => {
@@ -207,7 +209,15 @@ function PageReader({ source }: { source?: ChapterLocation }) {
         <View style={styles.errorContainer}>
           <ErrorBanner
             message={error}
-            onRetry={() => loadChapter(atHomeClient, chapterId, title)}
+            onRetry={() =>
+              loadChapter(
+                atHomeClient,
+                chapterId,
+                title,
+                false,
+                offlineDownloads,
+              )
+            }
           />
           {openSource ? (
             <Pressable

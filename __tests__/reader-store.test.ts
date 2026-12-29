@@ -65,8 +65,16 @@ describe('readerStore controller', () => {
 
 test('waits for the first four page downloads before showing the chapter', async () => {
   const pending: (() => void)[] = [];
+  let notifyStarted!: () => void;
+  const started = new Promise<void>(resolve => {
+    notifyStarted = resolve;
+  });
   const download = jest.fn(
-    (_: string) => new Promise<void>(resolve => pending.push(resolve)),
+    (_: string) =>
+      new Promise<void>(resolve => {
+        pending.push(resolve);
+        notifyStarted();
+      }),
   );
   const store = createReaderStore({ mode: 'rtl' }, download);
   const opening = store
@@ -75,7 +83,7 @@ test('waits for the first four page downloads before showing the chapter', async
       makeAtHomeClient(['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']),
       'ch-1',
     );
-  await Promise.resolve();
+  await started;
   expect(download.mock.calls.map(([url]) => url.split('/').pop())).toEqual([
     '1.jpg',
     '2.jpg',

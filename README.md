@@ -21,6 +21,7 @@ Mira supports Android 8.0 and later. If you are unsure which APK to choose, down
 - Search [MangaDex](https://mangadex.org/) and browse the [AniList](https://anilist.co/) catalog.
 - Organize manga into library categories and resume chapters from your reading history.
 - Filter chapters and adjust the reader to suit how you read.
+- Download supported chapters and open them offline from **Settings → Downloads**.
 - Track reading progress with AniList from **Settings → Tracking**.
 - Select a cover from the artwork gallery and personalize the app with light or dark themes.
 - Link an AniList title to its MangaDex edition with **Merge MangaDex**.

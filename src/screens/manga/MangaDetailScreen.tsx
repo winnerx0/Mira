@@ -17,6 +17,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
+import Download from 'lucide-react-native/icons/download';
+import { canDownloadChapter } from '../../reader/chapterPages';
+import { useDownloadStore } from '../../data/downloads/downloadStore';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import Share2 from 'lucide-react-native/icons/share-2';
 import Search from 'lucide-react-native/icons/search';
@@ -86,7 +89,9 @@ function MangaDetail({ route, navigation }: Props) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const list = useRef<FlatList<ChapterSummary>>(null);
-  const { mangaDexClient, mangaRepository, keyValueStore } = useServices();
+  const { mangaDexClient, mangaRepository, keyValueStore, offlineDownloads } =
+    useServices();
+  const downloads = useDownloadStore(state => state.queue);
   const mergeKey = 'manga.merge.sources.' + mangaId;
   const legacyMergeKey = 'manga.merge.weebcentral.' + mangaId;
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -289,6 +294,55 @@ function MangaDetail({ route, navigation }: Props) {
     });
   };
   const active = manga?.id === mangaId ? manga : null;
+  const downloadStatuses = useMemo(
+    () =>
+      new Map(
+        downloads
+          .filter(item => item.mangaId === mangaId)
+          .map(item => [item.chapterId, item.status]),
+      ),
+    [downloads, mangaId],
+  );
+  function download(chapter: ChapterSummary) {
+    if (!active) return;
+    offlineDownloads?.enqueue({
+      chapterId: chapter.id,
+      mangaId,
+      mangaTitle: active.title,
+      chapterTitle: chapter.title,
+    });
+  }
+  const canDownload = (chapter: ChapterSummary) =>
+    !chapter.isUnavailable && canDownloadChapter(chapter.id);
+  const unreadDownloads = offlineDownloads
+    ? available.filter(
+        chapter =>
+          !read.has(chapter.id) &&
+          canDownload(chapter) &&
+          (!downloadStatuses.has(chapter.id) ||
+            downloadStatuses.get(chapter.id) === 'error'),
+      )
+    : [];
+  const selectedStatus =
+    selection && downloadStatuses.get(selection.chapter.id);
+  const downloadAction =
+    selection && offlineDownloads && canDownload(selection.chapter)
+      ? selectedStatus && selectedStatus !== 'error'
+        ? {
+            label: t('downloads'),
+            run: () => {
+              setSelection(undefined);
+              navigation.navigate('Downloads');
+            },
+          }
+        : {
+            label: t(selectedStatus === 'error' ? 'retry' : 'download'),
+            run: () => {
+              download(selection.chapter);
+              setSelection(undefined);
+            },
+          }
+      : undefined;
   const compact = collapsed || (!wide && searching) || !active;
   const SortIcon = ascending ? ArrowUp : ArrowDown;
   const SearchIcon = searching ? X : Search;
@@ -341,6 +395,19 @@ function MangaDetail({ route, navigation }: Props) {
             arg1: visible.length,
           })}
         </Text>
+        {unreadDownloads.length ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('download_unread')}
+            style={styles.icon}
+            onPress={() => {
+              unreadDownloads.forEach(download);
+              navigation.navigate('Downloads');
+            }}
+          >
+            <Download size={21} color={colors.primary} />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t(ascending ? 'newest_first' : 'oldest_first')}
@@ -450,6 +517,7 @@ function MangaDetail({ route, navigation }: Props) {
         {selection && active ? (
           <ChapterMenu
             selection={selection}
+            downloadAction={downloadAction}
             onClose={() => setSelection(undefined)}
             onBlock={name => blockSource(name, true)}
             onMarkPrevious={value => {
@@ -701,6 +769,9 @@ function MangaDetail({ route, navigation }: Props) {
                             ? formatDisplayDate(date, i18n.language, t)
                             : null,
                           item.scanlator,
+                          downloadStatuses.get(item.id) === 'completed'
+                            ? t('downloaded')
+                            : null,
                         ]
                           .filter(Boolean)
                           .join('  ·  ')}

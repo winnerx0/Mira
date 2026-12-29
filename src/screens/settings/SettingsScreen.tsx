@@ -199,7 +199,7 @@ export function SettingsScreen() {
   };
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { keyValueStore: store } = useServices();
+  const { keyValueStore: store, offlineDownloads } = useServices();
   const [cacheSize, setCacheSize] = useState(0);
   const cacheLabel = formatCacheSize(cacheSize, i18n.language);
   useFocusEffect(
@@ -299,6 +299,15 @@ export function SettingsScreen() {
       description: 'tracking_help',
       action: () => navigation.navigate('TrackingSettings'),
     },
+    ...(offlineDownloads
+      ? [
+          {
+            icon: CloudDownload,
+            title: 'downloads',
+            action: () => navigation.navigate('Downloads'),
+          },
+        ]
+      : []),
     {
       icon: Folder,
       title: 'manga_cache',

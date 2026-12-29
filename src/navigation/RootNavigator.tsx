@@ -26,6 +26,7 @@ import { CategoriesScreen } from '../screens/category/CategoriesScreen';
 import { FeedScreen } from '../screens/feed/FeedScreen';
 import { LibraryScreen } from '../screens/library/LibraryScreen';
 import { MangaDetailScreen } from '../screens/manga/MangaDetailScreen';
+import { DownloadsScreen } from '../screens/downloads/DownloadsScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { TABLET_BREAKPOINT_WIDTH, useTheme } from '../theme/ThemeContext';
 import { Size } from '../theme/tokens';
@@ -289,6 +290,11 @@ export function RootNavigator() {
         name="Settings"
         component={SettingsScreen}
         options={{ title: t('settings') }}
+      />
+      <Stack.Screen
+        name="Downloads"
+        component={DownloadsScreen}
+        options={{ title: t('downloads') }}
       />
       <Stack.Screen
         name="About"
