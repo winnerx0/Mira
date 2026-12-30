@@ -18,6 +18,7 @@ public class MainApplication extends Application implements ReactApplication {
     if (reactHost == null) {
       List<ReactPackage> packages = new PackageList(this).getPackages();
       packages.add(new MiraDownloadFolderPackage());
+      packages.add(new MiraUpdatePackage());
       reactHost =
           DefaultReactHost.getDefaultReactHost(
               getApplicationContext(),
