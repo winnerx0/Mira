@@ -72,7 +72,9 @@ See the [React Native setup guide](https://reactnative.dev/docs/set-up-your-envi
 
 ### Release CI
 
-The [rolling draft workflow](.github/workflows/ci-draft-release.yml) runs on pushes to `main` and when a new Git tag is pushed. It checks the app and builds signed Android APKs for the rolling draft.
+The [rolling draft workflow](.github/workflows/ci-draft-release.yml) runs on pushes to `main` and when a new Git tag is pushed. Both runs build signed Android APKs. A push to `main` updates the rolling draft. Publish it with the APK version listed in the draft notes so the in-app updater can verify it. Tagged builds upload their APKs to the workflow run.
+
+In **Settings → About**, select **Check for updates**. On Android, **Download and install** opens the Android installer after the download completes.
 
 ## Contributors
 

@@ -77,6 +77,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Get previous release
+        id: last_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+
+          PREVIOUS_TAG=$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts \
+            --exclude-pre-releases \
+            --limit 1 \
+            --json tagName \
+            --jq '.[0].tagName // empty')
+
+          if [ -z "$PREVIOUS_TAG" ]; then
+            echo "No previous published release found. This is the first release."
+          else
+            echo "Previous release: $PREVIOUS_TAG"
+          fi
+
+          echo "release=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set the Android release version
+        env:
+          PREVIOUS_RELEASE: ${{ steps.last_release.outputs.release }}
+        run: |
+          set -e
+          build_version=$(node .github/scripts/release_version.js)
+          npm version "$build_version" --no-git-tag-version --allow-same-version --ignore-scripts
+          npm run version:sync
+          echo "BUILD_VERSION=$build_version" >> "$GITHUB_ENV"
+
       - name: Write google-services.json (if configured)
         if: env.HAS_GOOGLE_SERVICE_JSON == 'true'
         env:
@@ -128,30 +161,8 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 
-      - name: Get previous release
-        id: last_release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-
-          PREVIOUS_TAG=$(gh release list \
-            --repo "$GITHUB_REPOSITORY" \
-            --exclude-drafts \
-            --exclude-pre-releases \
-            --limit 1 \
-            --json tagName \
-            --jq '.[0].tagName // empty')
-
-          if [ -z "$PREVIOUS_TAG" ]; then
-            echo "No previous published release found. This is the first release."
-          else
-            echo "Previous release: $PREVIOUS_TAG"
-          fi
-
-          echo "release=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
-
       - name: Generate Custom Changelog
+        if: github.ref_type == 'branch'
         id: custom_changelog
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -181,12 +192,21 @@ jobs:
             fi
           fi
 
-          printf '\n\n%s\n' "$SHA_TABLE" >> release-notes.md
+          printf '\n\nAPK version: v%s\n\n%s\n' "$BUILD_VERSION" "$SHA_TABLE" >> release-notes.md
 
           echo "Release notes size:"
           wc -c release-notes.md
 
+      - name: Upload signed APKs for tag builds
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mira-android-apks
+          path: "*.apk"
+          if-no-files-found: error
+
       - name: Update GitHub Draft Release
+        if: github.ref_type == 'branch'
         uses: ncipollo/release-action@v1
         with:
           tag: latest
