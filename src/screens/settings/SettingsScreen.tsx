@@ -336,6 +336,12 @@ export function SettingsScreen() {
       : []),
     {
       icon: Folder,
+      title: 'mira_backup_and_sync',
+      description: 'mira_backup_and_sync_settings',
+      action: () => navigation.navigate('LibraryData'),
+    },
+    {
+      icon: Folder,
       title: 'manga_cache',
       description: 'manga_cache_size',
       control: (

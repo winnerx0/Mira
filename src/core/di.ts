@@ -48,6 +48,15 @@ export function createMemoryMangaRepository(): MangaRepository {
   const rows = new Map<number, MangaRecord>();
 
   return {
+    addCategory: async (id, categoryId) => {
+      const row = rows.get(id);
+      if (row)
+        rows.set(id, {
+          ...row,
+          categoryIds: [...new Set([...(row.categoryIds ?? []), categoryId])],
+        });
+      return ok(undefined);
+    },
     getById: async id => ok(rows.get(id) ?? null),
     getByUrl: async url => {
       for (const row of rows.values()) {

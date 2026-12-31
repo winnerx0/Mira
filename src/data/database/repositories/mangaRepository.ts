@@ -132,10 +132,26 @@ export interface MangaRepository {
     dateAdded?: number,
   ): Promise<Result<void, AppError>>;
   deleteById(id: number): Promise<Result<void, AppError>>;
+  addCategory(id: number, categoryId: number): Promise<Result<void, AppError>>;
 }
 
 export function createMangaRepository(db: SqlExecutor): MangaRepository {
   return {
+    async addCategory(id, categoryId) {
+      try {
+        await db.execute(
+          'INSERT INTO manga_categories (manga_id, category_id) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM manga_categories WHERE manga_id = ? AND category_id = ?)',
+          [id, categoryId, id, categoryId],
+        );
+        return ok(undefined);
+      } catch (cause) {
+        return err(
+          createAppError('database', 'Failed to assign manga category', {
+            cause,
+          }),
+        );
+      }
+    },
     async updateMetadata(url, metadata) {
       try {
         await db.execute(
