@@ -27,6 +27,7 @@ import { FeedScreen } from '../screens/feed/FeedScreen';
 import { LibraryScreen } from '../screens/library/LibraryScreen';
 import { MangaDetailScreen } from '../screens/manga/MangaDetailScreen';
 import { DownloadsScreen } from '../screens/downloads/DownloadsScreen';
+import { LibraryDataScreen } from '../screens/settings/LibraryDataScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { TABLET_BREAKPOINT_WIDTH, useTheme } from '../theme/ThemeContext';
 import { Size } from '../theme/tokens';
@@ -290,6 +291,11 @@ export function RootNavigator() {
         name="Settings"
         component={SettingsScreen}
         options={{ title: t('settings') }}
+      />
+      <Stack.Screen
+        name="LibraryData"
+        component={LibraryDataScreen}
+        options={{ title: t('mira_backup_and_sync') }}
       />
       <Stack.Screen
         name="Downloads"

@@ -27,6 +27,12 @@ Mira supports Android 8.0 and later. If you are unsure which APK to choose, down
 - Link an AniList title to its MangaDex edition with **Merge MangaDex**.
 - Use **Add merge source** on manga details to link chapters from multiple supported sources.
 
+## Backup and sync
+
+Open **Settings → Backup and sync** to export a `.tachibk` file or import one from Mira or Neko. Mira restores supported titles, categories, read marks, reading history, and supported source links. Downloaded chapter files and account credentials stay on the original device.
+
+Connect a [MangaDex personal API client](https://api.mangadex.org/docs/02-authentication/personal-clients/) to import follows or send your Mira library to MangaDex. Both actions add titles and preserve existing entries.
+
 ## AniList sign-in
 
 Mira uses the AniList client ID in `app.json`. Register `mira://anilist-auth` as the redirect URI for that client. Public catalog searches work without signing in.

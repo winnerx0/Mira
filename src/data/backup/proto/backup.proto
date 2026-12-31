@@ -8,6 +8,8 @@ package neko.backup;
 message Backup {
   repeated BackupManga backup_manga = 1;
   repeated BackupCategory backup_categories = 2;
+  repeated string mira_read_chapters = 1000;
+  repeated BackupManga mira_catalog_entries = 1001;
 }
 
 message BackupCategory {
@@ -87,7 +89,7 @@ message BackupManga {
   repeated int32 categories = 17;
   repeated BackupTracking tracking = 18;
 
-  bool favorite = 100;
+  optional bool favorite = 100;
   int32 chapter_flags = 101;
   // Field 102 holds legacy BrokenBackupHistory (contains proto tag 0 in Kotlin).
   optional int32 viewer_flags = 103;
@@ -102,4 +104,5 @@ message BackupManga {
   optional string merged_manga_image_url = 902 [deprecated = true];
   optional string alternative_artwork = 903;
   repeated BackupMergeManga merge_manga_list = 904;
+  optional string mira_manga_dex_link = 1000;
 }
